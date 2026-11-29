@@ -4,12 +4,21 @@ All notable changes to this project will be documented in this file. Dates are d
 
 #### Unreleased
 
+- fix: with Material Icon Theme mixed in (the default), the `META-INF` folders (and `.META-INF`, `_META-INF`) showed
+  the config folder of Material Icon Theme instead of their own icon. VS Code compares the names in lower case, and
+  the layer added `meta-inf` next to `META-INF`. A layer now knows a name in any case: a `fill` layer leaves it alone,
+  and an `override` layer or `iconThemeByName` replaces its icon instead of adding the name a second time. Language
+  ids are case-sensitive and stay compared as they are (`testOutput` of Material Icon Theme no longer becomes a
+  `testoutput` that no language has).
+
+#### 1.9.0 (2026-11-29)
+
 - feat: **the glass style is clear glass, without the tile** (the default). Every icon keeps the shape and the colors
   the JetBrains icon plugin draws it with and is drawn as clear glass: a quarter transparent, with a little light on
-  its top edges. The tiles made a long list look heavy. The file icons all get about
-  the same size, as on the tiles: in the plugin some fill their 16 pixels to the edges and others half of it. Folders
-  keep the folder shape of the plugin and their badge, as glass too. The marks of the names with a role, the file
-  icons of the other themes mixed in and your custom SVG icons are drawn the same way.
+  its top edges. The tiles made a long list look heavy. The file icons all get about the same size, as on the tiles:
+  in the plugin some fill their 16 pixels to the edges and others half of it. Folders keep the folder shape of the
+  plugin and their badge, as glass too. The marks of the names with a role, the file icons of the other themes mixed
+  in and your custom SVG icons are drawn the same way.
 - feat: the tiles stay one setting away, as a new icon style **tile** (`"a-file-icon-vscode.iconStyle": "tile"`): the
   glass style of the earlier versions, every file icon a glyph on the same rounded tile (the JetBrains New UI icon
   where the IDEs have one), every folder the same rounded folder.
@@ -19,19 +28,10 @@ All notable changes to this project will be documented in this file. Dates are d
   markuplint, Rspack, Self…) showed those shapes, which VS Code and the JetBrains IDEs leave out, and got a smaller
   glyph for them; a few (Rspack, Jakt, Visual Basic) were measured with shapes they hide. They now show what the icon
   shows, as large as the others, and the Kustomize badge is a tile with its glyph cut out like the other badges.
-- fix: with Material Icon Theme mixed in (the default), the `META-INF` folders (and `.META-INF`, `_META-INF`) showed
-  the config folder of Material Icon Theme instead of their own icon. VS Code compares the names in lower case, and
-  the layer added `meta-inf` next to `META-INF`. A layer now knows a name in any case: a `fill` layer leaves it alone,
-  and an `override` layer or `iconThemeByName` replaces its icon instead of adding the name a second time. Language
-  ids are case-sensitive and stay compared as they are (`testOutput` of Material Icon Theme no longer becomes a
-  `testoutput` that no language has).
-
-#### 1.8.1 (2026-11-27)
-
 - fix: Cool Islands Icons no longer spins an arrow while VS Code waits ("Detecting Kernels" of a notebook, a running
   cell, `$(sync~spin)` of Git and of other extensions). VS Code spins its `sync` icon as a progress icon, and Cool
   Islands Icons drew it with the "Update" arrow of the JetBrains IDEs; it now has their round refresh arrows, which
-  look the same at every angle. Pull keeps the arrow.
+  look the same at every angle. Pull keeps the arrow. (Written for a 1.8.1 that was never published.)
 
 #### 1.8.0 (2026-11-26)
 

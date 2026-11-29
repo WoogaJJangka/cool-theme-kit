@@ -20,6 +20,7 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
 | 아이콘 연결(`filesAssociations` 등) | Cool Theme Kit 생성기(`FileJsonGenerator` 등) | 테마를 다시 만든다 | `CoolAssociations` | 규칙을 바꾸면 `export:jetbrains-icons` 의 예시와 `CoolAssociationsParityTest` 를 같이 |
 | 아이콘 색(`folderColor`·`monochrome`·`opacity`·`saturation`) | Cool Theme Kit `filterSvg`(`MonochromeService` 등) | 아이콘을 다시 쓴다 | `CoolIconFilters`(포팅, 시스템 폴더에 다시 쓴 아이콘) | 규칙을 바꾸면 `export:jetbrains-icons` 의 `filters.json` → `CoolIconFiltersTest` |
 | 모르는 이름(`iconThemeLayers`, 기본 Material Icon Theme) | **Material Icon Theme** + Cool Theme Kit `ThemeLayerGenerator`(fill) | 설치된 테마를 섞는다 | `export:jetbrains-icons` 가 이 PC VS Code 의 Material Icon Theme 으로 섞은 테마를 `syncIcons` 가 복사(`coolicons*/layers/`, 라이선스 포함), 설정에서 끌 수 있다 | Material Icon Theme 이 바뀌면 다시 내보내기 → `syncIcons` |
+| 아이콘 팩(`activeIconPacks`, 기본 angular2·nest·next·ngrx·pycharm·rails·recoil·redux·tests) | Cool Theme Kit 생성기(아이콘의 `enabledFor`, PyCharm 팩) | 테마를 다시 만든다 | `CoolIcons`: 팩에 따라 바뀌는 이름마다 그 이름이 기대는 몇 개 팩의 모든 조합에서 VS Code 가 주는 아이콘(`export:jetbrains-icons` 의 `packs/`, 층과 역할 표시까지) | 생성기를 바꾸면 다시 내보내기 → `syncIcons` → `CoolIconPacksTest`(다른 조합 표본·모든 팩·팩 없음) |
 | 색 테마(UI·문법) | **JetBrains** Islands Dark/Light (`intellij-community` 고정 커밋, `themes/jetbrains-source.json`) | Cool Islands Dark/Light (`sync:colors`) | IDE 내장 Islands 그대로 | 고정 커밋은 플러그인의 대상 PyCharm(`gradle.properties` `platformVersion`)과 같은 버전대로 올린다 |
 | UI(제품) 아이콘 | **JetBrains** New UI 아이콘 | Cool Islands Icons (`build:product-icons`) | IDE 내장 | 같은 고정 커밋 |
 | 강조색(`accentColor`·`accentTargets`, 프리셋) | **Cool Theme Kit** `src/themes/accent.ts`(Islands 파랑 → 고른 색: 그 색 그대로 / 밝기 유지한 색조 이동) | Cool Islands 색 테마를 다시 쓴다(창 다시 로드) | `CoolAccent`(포팅): Islands 의 이름 색(`UIThemeCustomizer`, IDE 다시 시작), 스크롤바·배지·편집기 선택·링크는 바로, 폴더 색 아이콘은 다시 그림 | 규칙을 바꾸면 `bun run export:jetbrains` → 플러그인 `syncIcons` → `CoolAccentTest`·`CoolFolderColorTest` |
@@ -49,9 +50,11 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
    플러그인에도 같은 이름으로 있다(2026-11-27. 평면 아이콘과 연결 검사용 테마는 `bun run export:jetbrains-icons` →
    `out/jetbrains-icons/`, 플러그인 `syncIcons` 가 가져감). 아이콘 색과 Material Icon Theme 층도 위 표로 옮겼다. `folderTheme`·
    `hideFileIcons` 도 같고, 플러그인 설정 화면의 "Import from VS Code" 가 VS Code `settings.json` 의 `a-file-icon-vscode.*` 를 한 번에
-   가져온다. 남은 것은 `activeIconPacks`, 층의 세부(`iconThemeByName`, override 모드, 다른 테마), 연결로 생긴 역할 표시 아이콘 중
-   `dist/` 에 없는 것(VS Code 는 테마를 만들 때 그리고, 플러그인은 표시 없이 준다), 그리고 VS Code 설정을 바뀔 때마다 따라가는 것
-   (지금은 버튼을 눌러 가져온다).
+   가져온다. 2026-11-29 부터 `activeIconPacks` 도 같고(위 표), "이 파일 따라가기" 를 켜면 그 `settings.json` 이 바뀔 때마다
+   플러그인이 따라간다(프로젝트를 열 때, IDE 로 돌아올 때, 2초마다 파일의 시각·크기를 본다). Cool Theme Kit 명령이 아이콘 설정을
+   쓰는 작업 영역 설정(열린 폴더의 `.vscode/settings.json`)도 VS Code 처럼 그 프로젝트에서는 위에 놓인다(객체는 키별로 합침, 강조색은
+   IDE 에 테마가 하나라 사용자 설정 것만). 남은 것은 층의 세부(`iconThemeByName`, override 모드, 다른 테마), 연결로 생긴 역할 표시
+   아이콘 중 `dist/` 에 없는 것(VS Code 는 테마를 만들 때 그리고, 플러그인은 표시 없이 준다), 여러 폴더 작업 영역(`.code-workspace`).
 2. **한글 대체 글꼴**: VS Code 는 고르면 `JetBrains Mono` 다음에 `D2Coding` 등을 쓰고, PyCharm 은 사용자가
    Settings > Editor > Font > Fallback font 에서 직접 정한다.
 
