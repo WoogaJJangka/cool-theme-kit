@@ -18,13 +18,18 @@
  *
  * - `filters.json`: sample icons as VS Code draws them with `folderColor`, `monochrome`, `opacity` and `saturation`, in
  *   each style; the plugin draws the same from the icons of the default settings.
+ * - `packs/` and `packs.json`: `activeIconPacks`. Each name some pack changes depends on a few packs; `set-<n>/` are
+ *   the themes of every choice of them (json alone), from which the plugin gives a name its icon for any choice of all
+ *   packs. `samples` are themes of other choices, to check that; `all-<style>/` and `none-<style>/` are every pack and
+ *   no pack in each style, with their icons (those of any choice of packs). See `exportPacks`.
  *
  * Usage: bun run export:jetbrains-icons (before `gradlew syncIcons` in the plugin)
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { IconStyle } from 'src/@types/config';
+import { IconPack, IconStyle } from 'src/@types/config';
+import { PYTHON_FILE } from 'src/helpers/constants';
 import { normalizeLayers } from 'src/helpers/themeLayers';
 import { normalizeName } from 'src/helpers/utils';
 import { getDefaultConfig } from 'src/icons/configUtils';
@@ -70,7 +75,7 @@ const FILE_NAMES = [
 const LANGUAGES = ['python', 'jsonc', 'json', 'rust'];
 const FOLDER_NAMES = ['src', '.src', '_src', 'datasets', 'Datasets', 'mystuff', '.mystuff', 'weird', 'docs', 'other'];
 
-type Section = Partial<Record<'file' | 'folder' | 'folderExpanded', string>> & Partial<Record<'fileExtensions' | 'fileNames' | 'folderNames' | 'folderNamesExpanded' | 'languageIds', Record<string, string>>>;
+type Section = Partial<Record<'file' | 'folder' | 'folderExpanded' | 'rootFolder' | 'rootFolderExpanded', string>> & Partial<Record<'fileExtensions' | 'fileNames' | 'folderNames' | 'folderNamesExpanded' | 'languageIds', Record<string, string>>>;
 type Theme = Section & { iconDefinitions: Record<string, { iconPath: string }>; light?: Section };
 
 /** The strings of a value of a package.json */
@@ -243,7 +248,125 @@ const run = async () => {
   }
   writeFileSync(join(OUTPUT, 'filters.json'), `${JSON.stringify(filters, undefined, 2)}\n`);
 
+  await exportPacks();
+
   console.log(`wrote ${OUTPUT}`);
+};
+
+const PACKS = Object.values(IconPack).filter((pack) => pack !== IconPack.None);
+const NAME_KINDS = ['fileNames', 'fileExtensions', 'languageIds', 'folderNames', 'folderNamesExpanded'] as const;
+const DEFAULT_KINDS = ['file', 'folder', 'folderExpanded', 'rootFolder', 'rootFolderExpanded'] as const;
+
+/**
+ * `<kind>\t<name>` -> `<dark icon> <light icon>` of a theme: its names in NFC and lower case, the last one of a name
+ * winning as in VS Code, and `default\t<kind>` for its default icons
+ */
+const namesOf = (theme: Theme) => {
+  const names = new Map<string, string>();
+  for (const kind of NAME_KINDS) {
+    for (const [name, id] of Object.entries(theme[kind] ?? {})) {
+      names.set(`${kind}\t${normalizeName(name)}`, `${iconOf(theme, id)} ${iconOf(theme, theme.light?.[kind]?.[name] ?? id)}`);
+    }
+  }
+  for (const kind of DEFAULT_KINDS) {
+    names.set(`default\t${kind.toLowerCase()}`, `${iconOf(theme, theme[kind])} ${iconOf(theme, theme.light?.[kind] ?? theme[kind])}`);
+  }
+  return names;
+};
+
+/** The packs in the order of VS Code, as the key of a choice of packs */
+const setOf = (packs: Iterable<IconPack>) => PACKS.filter((pack) => [...packs].includes(pack));
+
+/** Whether a `<kind>\t<name>` is the name or extension of a Python file */
+const isPython = (key: string) => /^file(Names|Extensions)\t/.test(key) && PYTHON_FILE.test(key.split('\t')[1]);
+
+/** Every subset of a few packs */
+const subsets = (packs: IconPack[]): IconPack[][] =>
+  packs.reduce<IconPack[][]>((found, pack) => [...found, ...found.map((subset) => [...subset, pack])], [[]]);
+
+/**
+ * `activeIconPacks`. The icon of a name depends on the few packs that give it one (`redux` and `ngrx` both give
+ * `action.js` its icon: switching either off alone changes nothing) or change the icon others give (`pycharm` gives
+ * the Python files of any pack the PyCharm icon). The themes of every choice of those packs give the icon for any
+ * choice of all packs: `packs/set-<n>/` (json alone, the packs of each in `packs.json` `sets`). Which packs a name
+ * depends on is found from the theme with no pack, with each pack alone, and with the pairs of packs that may meet
+ * (they give icons to the same names, or one is `pycharm` and the other gives Python files an icon):
+ * `packs.json` `names` gives them for every name some pack changes.
+ *
+ * `samples`: themes of other choices of packs, to check that (the plugin tests); `all-<style>/` and `none-<style>/`:
+ * every pack and no pack in each style, with their icons, which are those of any choice of packs.
+ */
+const exportPacks = async () => {
+  const defaultPacks = getDefaultConfig().activeIconPacks;
+  const sets: Array<{ folder: string; packs: IconPack[] }> = [];
+  const themes = new Map<string, Map<string, string>>();
+  const themeOf = async (packs: IconPack[]) => {
+    const key = setOf(packs).join(',');
+    const found = themes.get(key);
+    if (found) return found;
+    const folder = `set-${sets.length}`;
+    const names = namesOf(await generate(join('packs', folder), { activeIconPacks: setOf(packs) }, LAYERS));
+    for (const group of ['files', 'folders', 'foldersOpen', 'layers']) rmSync(join(OUTPUT, 'packs', folder, group), { force: true, recursive: true });
+    sets.push({ folder, packs: setOf(packs) });
+    themes.set(key, names);
+    return names;
+  };
+
+  // the names each pack changes alone
+  const none = await themeOf([]);
+  const touched = new Map<IconPack, Set<string>>();
+  for (const pack of PACKS) {
+    const alone = await themeOf([pack]);
+    touched.set(pack, new Set([...new Set([...none.keys(), ...alone.keys()])].filter((key) => none.get(key) !== alone.get(key))));
+  }
+
+  // the packs of each name: those that change it alone, and those that change it with another pack
+  const depends = new Map<string, Set<IconPack>>();
+  const dependsOn = (key: string, ...packs: IconPack[]) => {
+    const found = depends.get(key) ?? new Set<IconPack>();
+    for (const pack of packs) found.add(pack);
+    depends.set(key, found);
+  };
+  for (const [pack, keys] of touched) for (const key of keys) dependsOn(key, pack);
+  for (const [index, first] of PACKS.entries()) {
+    for (const second of PACKS.slice(index + 1)) {
+      const firstKeys = touched.get(first) ?? new Set();
+      const secondKeys = touched.get(second) ?? new Set();
+      const meet = [...firstKeys].some((key) => secondKeys.has(key))
+        || (first === IconPack.PyCharm && [...secondKeys].some((key) => isPython(key)))
+        || (second === IconPack.PyCharm && [...firstKeys].some((key) => isPython(key)));
+      if (!meet) continue;
+      const both = await themeOf([first, second]);
+      for (const key of new Set([...none.keys(), ...both.keys()])) {
+        // what the two give when only the packs that change the name alone count
+        const alone = firstKeys.has(key) ? themes.get(first) : (secondKeys.has(key) ? themes.get(second) : none);
+        if (!(firstKeys.has(key) && secondKeys.has(key)) && both.get(key) !== alone?.get(key)) dependsOn(key, first, second);
+      }
+    }
+  }
+
+  // every choice of the packs of each name
+  for (const packs of new Set([...depends.values()].map((found) => setOf(found).join(',')))) {
+    for (const subset of subsets(packs.split(',') as IconPack[])) await themeOf(subset);
+  }
+
+  // other choices to check against: the default ones, and some made up by a fixed sequence
+  let seed = 7;
+  const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+  const samples: Array<{ folder: string; packs: IconPack[] }> = [];
+  for (const choice of [defaultPacks, ...Array.from({ length: 8 }, () => PACKS.filter(() => random() < 0.5))]) {
+    await themeOf(choice);
+    const set = sets.find((found) => found.packs.join(',') === setOf(choice).join(','));
+    if (set) samples.push(set);
+  }
+
+  for (const iconStyle of Object.values(IconStyle)) {
+    await generate(join('packs', `all-${iconStyle}`), { activeIconPacks: PACKS, iconStyle }, LAYERS);
+    await generate(join('packs', `none-${iconStyle}`), { activeIconPacks: [], iconStyle }, LAYERS);
+  }
+  const names = Object.fromEntries([...depends].sort(([a], [b]) => a.localeCompare(b)).map(([key, packs]) => [key, setOf(packs)]));
+  writeFileSync(join(OUTPUT, 'packs.json'), `${JSON.stringify({ default: defaultPacks, names, packs: PACKS, samples, sets }, undefined, 2)}\n`);
+  console.log(`packs: ${depends.size} names depend on ${sets.length} choices of packs`);
 };
 
 // ts-node runs it as CommonJS, without top-level await
