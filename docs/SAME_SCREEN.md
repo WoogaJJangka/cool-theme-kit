@@ -77,7 +77,7 @@ Cool Theme Kit 의 `test/colors`.
 - JetBrains: 플러그인 폴더에서 `./gradlew runIde -PrunIdeProject=<폴더>`(샌드박스 IDE, 사용자 PyCharm 설정은 그대로).
   다른 아이콘 플러그인(Atom Material Icons)이 없는 상태가 기준이다.
 - 아이콘 SVG 만 볼 때는 IDE 를 띄우지 않고 PyCharm 의 SVG 렌더러(JSVG, `lib/intellij.libraries.jsvg.jar`)로 그려 봐도 된다.
-  광택·타일 아이콘은 안쪽 `<svg>` 가, 유리 아이콘은 `clipPath` 가 보이는 정사각형 밖을 잘라 그리는 것에 기대는데, JSVG 도
-  VS Code(Chromium)·resvg 처럼 자른다(2026-11-29, PyCharm 2026.3 으로 avro·factor 등 확인). 단 JSVG 는 안쪽 `<svg>` 를 쓰는 `<use>` 에
-  마스크를 viewBox 단위로 걸어서, 유리(테두리를 마스크로 그림)는 아이콘을 `transform` 으로 놓는다(Cool Theme Kit `CLAUDE.md` "광택·유리 스타일").
-  2026-11-29 플러그인 PR WoogaJJangka/cool-theme-kit-jetbrains#5 로 새 유리와 `tile` 이 플러그인에도 들어갔다.
+  유리·광택·타일 아이콘은 안쪽 `<svg>` 가 보이는 정사각형 밖을 잘라 그리는 것에 기대는데, JSVG 도 VS Code(Chromium)·resvg 처럼
+  자른다(2026-11-29, PyCharm 2026.3 으로 avro·factor 등 확인). 단 JSVG 는 안쪽 `<svg>` 를 쓰는 `<use>` 에 마스크를 viewBox 단위로 걸어서,
+  아이콘 자체에 마스크를 거는 그림(한때 유리의 테두리)은 넣지 않는다(Cool Theme Kit `CLAUDE.md` "광택·유리 스타일"). 마스크를 rect 에
+  거는 광택·유리의 빛은 맞게 그려진다. 2026-11-29 플러그인 PR WoogaJJangka/cool-theme-kit-jetbrains#5 로 유리와 `tile` 이 플러그인에도 들어갔다.

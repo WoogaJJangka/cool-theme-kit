@@ -5,8 +5,8 @@ All notable changes to this project will be documented in this file. Dates are d
 #### Unreleased
 
 - feat: **the glass style is clear glass, without the tile** (the default). Every icon keeps the shape and the colors
-  the JetBrains icon plugin draws it with and is drawn as clear glass: half transparent, with its outline opaque in its
-  own colors and a little light on its top edges. The tiles made a long list look heavy. The file icons all get about
+  the JetBrains icon plugin draws it with and is drawn as clear glass: a quarter transparent, with a little light on
+  its top edges. The tiles made a long list look heavy. The file icons all get about
   the same size, as on the tiles: in the plugin some fill their 16 pixels to the edges and others half of it. Folders
   keep the folder shape of the plugin and their badge, as glass too. The marks of the names with a role, the file
   icons of the other themes mixed in and your custom SVG icons are drawn the same way.

@@ -14,9 +14,8 @@
 - **Made for people coming from PyCharm or IntelliJ IDEA.** Every file and folder gets the icon PyCharm gives it with
   the Atom Material Icons plugin, and the colors and product icons are generated from the JetBrains sources, not drawn
   by hand.
-- **One look for every icon.** Every icon is drawn as clear glass: the JetBrains shape in its own colors, half
-  transparent, with its outline opaque and a little light on its top edges, all about the same size, so thousands of
-  logos read as one set. The flat icons of the plugin, glossy ones, or every file icon on the same rounded tile are
+- **One look for every icon.** Every icon is drawn as clear glass: the JetBrains shape in its own colors, a quarter
+  transparent, with a little light on its top edges, all about the same size, so thousands of logos read as one set. The flat icons of the plugin, glossy ones, or every file icon on the same rounded tile are
   [one setting away](#icon-style).
 - **Take only what you want.** Installing the extension changes nothing: choose the file icons, the colors, the product
   icons and the fonts one by one. A user of the file icons alone keeps their own colors and font.
@@ -327,8 +326,8 @@ Cool Icons draws every icon in one style, **glass** by default:
 |---|---|---|---|
 | ![The explorer with the glass icons](docs/screenshots/icon-style-glass.png) | ![The explorer with the glossy icons](docs/screenshots/icon-style-glossy.png) | ![The explorer with the tiled icons](docs/screenshots/icon-style-tile.png) | ![The explorer with the flat icons](docs/screenshots/icon-style-flat.png) |
 
-- **Glass** draws every icon as clear glass: the icon of the JetBrains icon plugin, in its own shape and colors, half
-  transparent, with its outline opaque in its own colors and a little light on its top edges. No tile, no border. The
+- **Glass** draws every icon as clear glass: the icon of the JetBrains icon plugin, in its own shape and colors, a
+  quarter transparent, with a little light on its top edges and its top. No tile, no border. The
   icons all get about the same size: in the plugin some fill their 16 pixels to the edges and others half of it.
   Folders keep the folder shape of the plugin and their badge, as glass too.
 - **Glossy** draws the same icons opaque, lighter at the top and darker at the bottom of each icon, with a highlight
@@ -342,8 +341,8 @@ Cool Icons draws every icon in one style, **glass** by default:
   shows on a dark theme: the tile carries it. This was the glass style of the earlier versions.
 - **Flat** draws the icons as the JetBrains icon plugin does, each logo with its own shape and size.
 
-Only what survives at the 16 pixels of the explorer is drawn: no blur and no refraction, only a transparency, an
-outline, a gradient and a highlight. Which icon a name gets does not change: the [associations](#associations) are the
+Only what survives at the 16 pixels of the explorer is drawn: no blur and no refraction, only a transparency, a
+gradient and a highlight. Which icon a name gets does not change: the [associations](#associations) are the
 same in every style, and so are the settings below (folder color, opacity, saturation, monochrome, icon packs). The
 marks of the [names with a role](#names-with-a-role) go over the corner of the icon in every style. The file icons of
 the other themes [mixed in](#mixing-icon-themes) and your [custom SVG icons](#custom-svg-icons) are drawn in the style
