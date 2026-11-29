@@ -1,18 +1,22 @@
 /**
- * The "glass" look of the file and folder icons (the `iconStyle` setting): every file icon becomes the same rounded
- * tile in the color of the icon, with its shape as one flat glyph on it, and every folder the same rounded folder in
- * its color with its badge as a glyph. One shape for all the icons is what makes them read as one set, and a tile keeps
- * dark logos visible on dark themes (and light ones on light themes).
+ * How the file and folder icons are drawn (the `iconStyle` setting), but for flat:
+ * - glass (the default): each icon in its own shape and colors, without a tile, as clear glass: the icon itself half
+ *   transparent, its outline in its own colors, a little light on its top edges ({@link glassIcon}).
+ * - glossy: the same icons opaque, lighter at the top and darker at the bottom ({@link glossyIcon}).
+ * - tile: every file icon the same rounded tile in the color of the icon, with its shape as one flat glyph on it, and
+ *   every folder the same rounded folder in its color with its badge as a glyph ({@link tileIcon}). One shape for all
+ *   the icons is what makes them read as one set, and a tile keeps dark logos visible on dark themes (and light ones on
+ *   light themes). It was the glass style until 2026-11-29: the user found the tiles too heavy in a list.
  *
- * Only what survives at 16px is drawn: the rounded shape, a soft vertical gradient and one highlight on the top edge.
+ * Only what survives at 16px is drawn: no refraction, no blur; a transparency, an outline, a gradient, one highlight.
  *
  * Pure functions of the svg text: the theme is regenerated in the extension host, where nothing can render an svg.
  * What needs a renderer (the box a glyph really fills, whether a logo is a badge with its glyph cut out) is measured
  * ahead by `sync:metrics` (`assets/icons/metrics.json`).
  *
- * The glyph of a file type the JetBrains IDEs have their own New UI icon for is that icon, not the logo of the icon
- * plugin: `assets/icons/glass/files` (`sync:glyphs`, src/scripts/icons/jetbrainsGlyphs.ts). The generator gives
- * it to these functions in place of the icon; it is an icon of one color like any other.
+ * On a tile, the glyph of a file type the JetBrains IDEs have their own New UI icon for is that icon, not the logo of
+ * the icon plugin: `assets/icons/glass/files` (`sync:glyphs`, src/scripts/icons/jetbrainsGlyphs.ts). The generator
+ * gives it to these functions in place of the icon; it is an icon of one color like any other.
  */
 
 /** What an icon is drawn for */
@@ -412,7 +416,7 @@ const RIM = `<rect x=".5" y=".5" width="15" height="15" rx="4.1" fill="none" str
  * of other themes)
  * @param role the role to mark over the corner of the tile, for a file whose name gives it one
  */
-const glassFile = (svg: string, metric?: IconMetric, role?: IconRole): string => {
+const tileFile = (svg: string, metric?: IconMetric, role?: IconRole): string => {
   const parts = parseSvg(svg);
   const box = metric?.box ?? parts?.viewBox;
   if (!parts || !box || box[2] <= 0 || box[3] <= 0) return svg;
@@ -519,7 +523,7 @@ const BADGE_HEIGHT = { closed: 6.3, open: 4.9 };
  * @param open the expanded folder
  * @param metric the box of its badge; a badge that was not measured cannot be placed, the icon is left as it is
  */
-const glassFolder = (svg: string, open: boolean, metric?: IconMetric): string => {
+const tileFolder = (svg: string, open: boolean, metric?: IconMetric): string => {
   const parts = parseFolder(svg);
   if (!parts || (parts.badge && !metric?.box)) return svg;
 
@@ -558,16 +562,36 @@ const glassFolder = (svg: string, open: boolean, metric?: IconMetric): string =>
 
 // endregion
 
-// region glossy icons
+// region glass and glossy icons
 
 /**
- * The shading of the glossy style, the glass of the tile without the tile: what the icon draws is lighter at the top
- * and darker at the bottom (the white of `top`, the black of `bottom`), with a highlight along its top edges (as the
- * rim of the tile), `edge` units wide. Stronger than the gradient of the tile (.18 and .16), which also has its rim and
- * its edge against the background: on the shape alone, that much hardly shows at 16 pixels (chosen by the user from four
- * drafts, 2026-11-27; a sheen over the upper half like the tile was the other choice).
+ * How an icon without a tile is lit:
+ * - `body`: how opaque the icon itself is
+ * - `rim`: the width of its outline, drawn again in its own colors and opaque over the icon (none at 0)
+ * - a gradient over what it draws: the white of `top` at its top, gone at `until`, then black to `bottom` at its bottom
+ * - `highlight`: the white of its top edges, `edge` units wide (as the rim of a tile)
  */
-const GLOSS = { bottom: 0.24, edge: 0.8, highlight: 0.6, top: 0.32 };
+type Shading = { body: number; bottom: number; edge: number; highlight: number; rim: number; top: number; until: number };
+
+/**
+ * The glossy style: the icon opaque, lighter at the top and darker at the bottom, with a highlight along its top edges.
+ * Stronger than the gradient of the tile (.18 and .16), which also has its rim and its edge against the background: on
+ * the shape alone, that much hardly shows at 16 pixels (chosen by the user from four drafts, 2026-11-27; a sheen over
+ * the upper half like the tile was the other choice).
+ */
+const GLOSS: Shading = { body: 1, bottom: 0.24, edge: 0.8, highlight: 0.6, rim: 0, top: 0.32, until: 0.5 };
+
+/**
+ * The glass style: clear glass in the colors of the icon. The icon is half transparent, which alone only makes it
+ * dull on a dark theme and pale on a light one: what makes it glass is its outline, opaque in its own colors, as the
+ * edges of a pane catch the light. The white is little: an icon of thin shapes (Python) is mostly edges, and with the
+ * light of a first draft (.8 on the top edges, .35 on the bottom ones, .08 of frost) it turned white. Chosen by the user
+ * from three drafts and then from four strengths of light, 2026-11-29.
+ */
+const CLEAR: Shading = { body: 0.45, bottom: 0, edge: 0.5, highlight: 0.28, rim: 0.8, top: 0.08, until: 0.6 };
+
+/** An offset of a gradient as the glossy icons have always written it: `.5`, not `0.5` */
+const short = (value: number): string => round(value).replace(/^0\./, '.');
 
 /**
  * Paints what a group draws in white, or in black, whatever its colors: the content of a mask. A color matrix and not
@@ -581,26 +605,55 @@ const maskFilter = (id: string, value: 0 | 1) =>
 const MASK_AREA = `maskUnits="userSpaceOnUse" x="0" y="0" width="${SIZE}" height="${SIZE}"`;
 
 /**
- * The size of a file icon of the glossy style, as of a glyph on its tile: the longest side of what it draws, and the
- * side of what draws a square (a long icon is not as tall as a square one). Placed by their viewBox, the icons of the
- * plugin are anywhere from 6 to 16 pixels, half of them to the edges; placed by what they draw, they are all as large:
- * about the JetBrains New UI icons and the Material icons of a layer (13 to 14 pixels). The middle of three sizes drawn
- * side by side (14/12.4 and 15.2/13.6), 2026-11-27.
+ * The size of a file icon of the glass and glossy styles, as of a glyph on its tile: the longest side of what it draws,
+ * and the side of what draws a square (a long icon is not as tall as a square one). Placed by their viewBox, the icons
+ * of the plugin are anywhere from 6 to 16 pixels, half of them to the edges; placed by what they draw, they are all as
+ * large: about the JetBrains New UI icons and the Material icons of a layer (13 to 14 pixels). The middle of three sizes
+ * drawn side by side (14/12.4 and 15.2/13.6), 2026-11-27.
  */
 const GLOSSY_LONGEST = 14.6;
 const GLOSSY_SQUARE = 13;
 
+/** A length in percent in an icon: of its viewBox, which only a nested svg keeps (detekt, the folder of IDEA) */
+const PERCENT = /=\s*["'][^"']*%/;
+
 /**
- * An icon in the glossy style: its own shape and colors, as in the flat style, with the shading of the glass style over
- * what it draws. Two masks of the icon: its shape for the gradient, and its shape without itself moved down for the
- * highlight of its top edges. Masks and not filters: a filter cannot draw a gradient.
+ * The content of an icon placed as {@link place} places it, by a transform and not in a nested svg, with the clip of
+ * the square it shows on its own. For an icon drawn again through a mask: JSVG, the renderer of the JetBrains IDEs,
+ * masks a use of a nested svg in the units of its viewBox, and the outline of the glass style covered the whole icon of
+ * a viewBox of 500 (TypeScript) and none of one of 100 (2026-11-29). An icon with lengths in percent keeps its svg.
+ * @returns the content, and the clip path to define
+ */
+const placeByTransform = (parts: SvgParts, box: GlyphBox, scale: number, center: number): { clip: string; content: string } => {
+  if (!parts.viewBox || PERCENT.test(parts.content + parts.attributes)) return { clip: '', content: place(parts, box, scale, center, center) };
+
+  const [x, y, width, height] = box;
+  const [left, top, side] = shownSquare(parts.viewBox);
+  const [shownX, shownY] = [center - scale * (x + width / 2 - left), center - scale * (y + height / 2 - top)];
+  // the scale of a viewBox of 2048 is .0078125: four decimals would move its far side by half a unit
+  const transform = `translate(${round(shownX)} ${round(shownY)}) scale(${Number(scale.toPrecision(6))}) translate(${round(-left)} ${round(-top)})`;
+  return {
+    clip: `<clipPath id="${ID}v"><rect x="${round(shownX)}" y="${round(shownY)}" width="${round(side * scale)}" height="${round(side * scale)}"/></clipPath>`,
+    content: `<g clip-path="url(#${ID}v)"><g transform="${transform}"><g ${parts.attributes}>${parts.content}</g></g></g>`,
+  };
+};
+
+/** A mask of the edges of an icon on one side: its shape without itself moved by `dx` `dy` (down for its top edges) */
+const edgeMask = (id: string, dx: number, dy: number) =>
+  `<mask id="${ID}${id}" ${MASK_AREA}><use href="#${ID}i" filter="url(#${ID}w)"/><use href="#${ID}i"${dx ? ` x="${round(dx)}"` : ''}${dy ? ` y="${round(dy)}"` : ''} filter="url(#${ID}n)"/></mask>`;
+
+/**
+ * An icon without a tile, in its own shape and colors as in the flat style, lit by `shading` over what it draws.
+ * Masks of the icon: its shape for the gradient, its shape without itself moved down for the highlight of its top
+ * edges, and for an outline its shape without itself moved each way. Masks and not filters: a filter cannot draw a
+ * gradient, and an outline from a filter (`feMorphology`) is not drawn by every renderer of the icons.
  * A file icon is placed by what it draws (`metric`), the size of every other one; a folder (the same folder shape for
  * all), or an icon that was not measured (of the user, of another theme), by its viewBox.
- * @param metric what was measured for the icon: for a badge with holes, the glossy style places the whole badge
+ * @param metric what was measured for the icon: for a badge with holes, the whole badge is placed
  * @param role the role to mark over its corner, for a file whose name gives it one
  * @returns the icon unchanged when it has no viewBox to place it by
  */
-const glossyIcon = (svg: string, kind: IconKind, metric?: IconMetric, role?: IconRole): string => {
+const shadedIcon = (svg: string, kind: IconKind, shading: Shading, metric?: IconMetric, role?: IconRole): string => {
   const parts = parseSvg(svg);
   if (!parts?.viewBox) return svg;
 
@@ -614,38 +667,65 @@ const glossyIcon = (svg: string, kind: IconKind, metric?: IconMetric, role?: Ico
     : SIZE / Math.max(width, height);
   const scale = role ? fitted * MARKED.scale : fitted;
   const center = SIZE / 2 - (role ? MARKED.shift : 0);
-  const icon = `<g id="${ID}i">${place(parts, box, scale, center, center)}</g>`;
+  // drawn again through the masks of its outline: placed by a transform (glossy keeps its nested svg, as it always was)
+  const { clip, content } = shading.rim > 0 ? placeByTransform(parts, box, scale, center) : { clip: '', content: place(parts, box, scale, center, center) };
+  const placed = `<g id="${ID}i">${content}</g>`;
+  // the icon itself, through which the explorer shows in the glass style
+  const icon = shading.body < 1 ? `<g opacity="${round(shading.body)}">${placed}</g>` : placed;
   // the gradient from the top to the bottom of what the icon draws: as much light and shade on a small icon as on a large one
   const [shadedWidth, shadedHeight] = [width * scale, height * scale];
   const shaded = `x="${round(center - shadedWidth / 2)}" y="${round(center - shadedHeight / 2)}" width="${round(shadedWidth)}" height="${round(shadedHeight)}"`;
+  const until = short(shading.until);
+  const dark = shading.bottom > 0 ? `<stop offset="${until}" stop-opacity="0"/><stop offset="1" stop-opacity="${round(shading.bottom)}"/>` : '';
+  // the outline: the edges of each side, the icon drawn again in them
+  const sides = shading.rim > 0 ? ([['t', 0, shading.rim], ['b', 0, -shading.rim], ['l', shading.rim, 0], ['r', -shading.rim, 0]] as const) : [];
   const defs = [
+    clip,
     maskFilter('w', 1),
     maskFilter('n', 0),
     `<mask id="${ID}s" ${MASK_AREA}><use href="#${ID}i" filter="url(#${ID}w)"/></mask>`,
-    `<mask id="${ID}e" ${MASK_AREA}><use href="#${ID}i" filter="url(#${ID}w)"/><use href="#${ID}i" y="${GLOSS.edge}" filter="url(#${ID}n)"/></mask>`,
-    `<linearGradient id="${ID}g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="${GLOSS.top}"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-opacity="0"/><stop offset="1" stop-opacity="${GLOSS.bottom}"/></linearGradient>`,
+    edgeMask('e', 0, shading.edge),
+    ...sides.map(([side, dx, dy]) => edgeMask(`o${side}`, dx, dy)),
+    `<linearGradient id="${ID}g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="${round(shading.top)}"/><stop offset="${until}" stop-color="#fff" stop-opacity="0"/>${dark}</linearGradient>`,
   ].join('');
-  const shading = [
+  const light = [
+    ...sides.map(([side]) => `<use href="#${ID}i" mask="url(#${ID}o${side})"/>`),
     `<rect ${shaded} fill="url(#${ID}g)" mask="url(#${ID}s)"/>`,
-    `<rect width="${SIZE}" height="${SIZE}" fill="#fff" fill-opacity="${GLOSS.highlight}" mask="url(#${ID}e)"/>`,
+    `<rect width="${SIZE}" height="${SIZE}" fill="#fff" fill-opacity="${round(shading.highlight)}" mask="url(#${ID}e)"/>`,
   ].join('');
-  if (role) return withMark(parts.namespaces, defs, icon + shading, role, true);
+  if (role) return withMark(parts.namespaces, defs, icon + light, role, true);
 
-  return `${ROOT(parts.namespaces)}<defs>${defs}</defs>${icon}${shading}</svg>`;
+  return `${ROOT(parts.namespaces)}<defs>${defs}</defs>${icon}${light}</svg>`;
 };
+
+/**
+ * An icon in the glass style: its own shape and colors, half transparent, its outline opaque, a little light on its
+ * top edges ({@link CLEAR}).
+ * @param metric what was measured for the icon: for a badge with holes, the whole badge is placed
+ * @param role the role to mark over its corner, for a file whose name gives it one
+ * @returns the icon unchanged when it has no viewBox to place it by
+ */
+const glassIcon = (svg: string, kind: IconKind, metric?: IconMetric, role?: IconRole): string => shadedIcon(svg, kind, CLEAR, metric, role);
+
+/**
+ * An icon in the glossy style: its own shape and colors, opaque, lighter at the top and darker at the bottom
+ * ({@link GLOSS}).
+ * @param metric what was measured for the icon: for a badge with holes, the whole badge is placed
+ * @param role the role to mark over its corner, for a file whose name gives it one
+ * @returns the icon unchanged when it has no viewBox to place it by
+ */
+const glossyIcon = (svg: string, kind: IconKind, metric?: IconMetric, role?: IconRole): string => shadedIcon(svg, kind, GLOSS, metric, role);
 
 // endregion
 
 /**
- * An icon in the glass style: a file icon on its tile, a bundled folder icon as a glass folder.
+ * An icon in the tile style: a file icon on its tile, a bundled folder icon as a glass folder.
  * @param role for a file icon, the role to mark over its corner
  */
-const glassIcon = (svg: string, kind: IconKind, metric?: IconMetric, role?: IconRole): string =>
-  kind === 'file' ? glassFile(svg, metric, role) : glassFolder(svg, kind === 'folderOpen', metric);
+const tileIcon = (svg: string, kind: IconKind, metric?: IconMetric, role?: IconRole): string =>
+  kind === 'file' ? tileFile(svg, metric, role) : tileFolder(svg, kind === 'folderOpen', metric);
 
 export {
-  glassFile,
-  glassFolder,
   glassIcon,
   glossyIcon,
   luminance,
@@ -656,6 +736,9 @@ export {
   parseFolder,
   parseSvg,
   shownSquare,
+  tileFile,
+  tileFolder,
+  tileIcon,
   toEntry,
   toMetric,
 };

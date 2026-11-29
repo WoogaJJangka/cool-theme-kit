@@ -461,11 +461,13 @@
             "enum": [
               "glass",
               "glossy",
+              "tile",
               "flat"
             ],
             "enumDescriptions": [
               "%configuration.iconStyle.glass%",
               "%configuration.iconStyle.glossy%",
+              "%configuration.iconStyle.tile%",
               "%configuration.iconStyle.flat%"
             ],
             "type": "string"

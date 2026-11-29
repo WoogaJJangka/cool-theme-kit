@@ -4,14 +4,18 @@ All notable changes to this project will be documented in this file. Dates are d
 
 #### Unreleased
 
-- feat: a third icon style, **glossy** (`"a-file-icon-vscode.iconStyle": "glossy"`): the glass without the tile. Every
-  icon keeps the shape and the colors the JetBrains icon plugin draws it with, as in the flat style, and gets only the
-  shading of the glass style over what it draws: a gradient, lighter at the top and darker at the bottom of each icon,
-  and a highlight along its top edges. The file icons all get about the same size, as the glyphs on the tiles: in the
-  plugin some fill their 16 pixels to the edges and others half of it. Folders keep their own shape and badge, shaded
-  the same way. The marks of the names with a role go over the corner on the disc of the glass style, and the file
-  icons of the other themes mixed in and your custom SVG icons are shaded too. Glass stays the default.
-- fix: in the glass style, about twenty icons that draw shapes outside their own square (Avro, AngelScript, Factor,
+- feat: **the glass style is clear glass, without the tile** (the default). Every icon keeps the shape and the colors
+  the JetBrains icon plugin draws it with and is drawn as clear glass: half transparent, with its outline opaque in its
+  own colors and a little light on its top edges. The tiles made a long list look heavy. The file icons all get about
+  the same size, as on the tiles: in the plugin some fill their 16 pixels to the edges and others half of it. Folders
+  keep the folder shape of the plugin and their badge, as glass too. The marks of the names with a role, the file
+  icons of the other themes mixed in and your custom SVG icons are drawn the same way.
+- feat: the tiles stay one setting away, as a new icon style **tile** (`"a-file-icon-vscode.iconStyle": "tile"`): the
+  glass style of the earlier versions, every file icon a glyph on the same rounded tile (the JetBrains New UI icon
+  where the IDEs have one), every folder the same rounded folder.
+- feat: an icon style **glossy** (`"a-file-icon-vscode.iconStyle": "glossy"`): the same icons as glass, opaque, with a
+  gradient, lighter at the top and darker at the bottom of each icon, and a highlight along its top edges.
+- fix: in the tile style, about twenty icons that draw shapes outside their own square (Avro, AngelScript, Factor,
   markuplint, Rspack, Self…) showed those shapes, which VS Code and the JetBrains IDEs leave out, and got a smaller
   glyph for them; a few (Rspack, Jakt, Visual Basic) were measured with shapes they hide. They now show what the icon
   shows, as large as the others, and the Kustomize badge is a tile with its glyph cut out like the other badges.

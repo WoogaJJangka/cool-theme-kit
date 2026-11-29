@@ -16,7 +16,7 @@ type FolderBadge = {
   glyph: string;
   /**
    * where the shape comes from: the file icons of the plugin (`files`, the default), or the JetBrains New UI glyphs
-   * of the glass style (`glass`, `assets/icons/glass/files`), when its letters read better in a badge (C#)
+   * of the tile style (`glass`, `assets/icons/glass/files`), when its letters read better in a badge (C#)
    */
   from?: 'files' | 'glass';
   /** the name of the icon: `<name>.svg` */
