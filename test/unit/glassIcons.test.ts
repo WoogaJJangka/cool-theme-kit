@@ -432,40 +432,16 @@ describe('glass icons', () => {
   });
 
   describe('glassIcon', () => {
-    it('draws the icon in its own shape and colors, half transparent, without a tile', () => {
+    it('draws the icon in its own shape and colors, a quarter transparent, without a tile or an outline', () => {
       const glass = glassIcon(TWO_COLORS, 'file');
       assert.match(glass, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 16 16" width="16px" height="16px">/);
       assert.ok(
-        glass.includes(
-          '<g opacity="0.45"><g id="ctk-i"><g clip-path="url(#ctk-v)"><g transform="translate(0 0) scale(0.666667) translate(0 0)"><g ><path fill="#1565C0" d="M3 3h18v18H3z"/><path fill="#ffca28" d="M8 8h8v8H8z"/></g></g></g></g></g>',
-        ),
+        glass.includes('<g opacity="0.75"><g id="ctk-i"><svg x="0" y="0" width="16" height="16" viewBox="0 0 24 24"><g ><path fill="#1565C0" d="M3 3h18v18H3z"/><path fill="#ffca28" d="M8 8h8v8H8z"/></g></svg></g></g>'),
         glass,
       );
-      assert.ok(glass.includes('<clipPath id="ctk-v"><rect x="0" y="0" width="16" height="16"/></clipPath>'), 'clipped to the square it shows');
       assert.ok(!glass.includes('ctk-t') && !glass.includes('ctk-k') && !glass.includes('<rect width="16" height="16" rx='), 'no tile, no glyph color');
-    });
-
-    it('places the icon by a transform, not in a nested svg: JSVG masks a use of a nested svg in the units of its viewBox', () => {
-      // a viewBox of 2048: the scale keeps six digits, four would move the far side by half a unit
-      const large = glassIcon(svg('<path fill="#1565C0" d="M0 0h2048v2048H0z"/>', 'viewBox="0 0 2048 2048"'), 'file');
-      assert.ok(large.includes('<g transform="translate(0 0) scale(0.0078125) translate(0 0)">'), large);
-      assert.ok(!/<svg x=/.test(large));
-      // a viewBox that is not square: the square it shows, around its middle, as VS Code shows it
-      const wide = glassIcon(svg('<path fill="#1565C0" d="M0 0h32v16H0z"/>', 'viewBox="0 0 32 16"'), 'file');
-      assert.ok(wide.includes('<rect x="0" y="0" width="16" height="16"/></clipPath>') && wide.includes('scale(0.5) translate(0 8)'), wide);
-      // lengths in percent are of the viewBox: such an icon keeps its nested svg
-      const percent = glassIcon(svg('<mask id="a"><rect width="100%" height="100%" fill="#fff"/></mask><path fill="#1565C0" mask="url(#a)" d="M3 3h18v18H3z"/>'), 'file');
-      assert.ok(percent.includes('<svg x="0" y="0" width="16" height="16" viewBox="0 0 24 24">') && !percent.includes('ctk-v'), percent);
-    });
-
-    it('draws its outline again, opaque in its own colors: the icon without itself moved each way', () => {
-      const glass = glassIcon(SQUARE, 'file');
-      for (const [side, move] of [['t', 'y="0.8"'], ['b', 'y="-0.8"'], ['l', 'x="0.8"'], ['r', 'x="-0.8"']]) {
-        assert.ok(glass.includes(`<mask id="ctk-o${side}" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><use href="#ctk-i" filter="url(#ctk-w)"/><use href="#ctk-i" ${move} filter="url(#ctk-n)"/></mask>`), side);
-        // over the transparent icon, not in it: the use of the icon does not take the opacity of its parent
-        const body = glass.indexOf('</g></g></g></g></g>');
-        assert.ok(body > 0 && glass.indexOf(`<use href="#ctk-i" mask="url(#ctk-o${side})"/>`) > body, side);
-      }
+      // the icon is drawn once: an outline drew it again around every edge, the holes of HTML and Markdown too
+      assert.ok(!glass.includes('<use href="#ctk-i" mask='), glass);
     });
 
     it('lights it a little: a faint white at its top, a thin highlight on its top edges, no shade at its bottom', () => {
@@ -476,36 +452,26 @@ describe('glass icons', () => {
     });
 
     it('places an icon as the glossy style does: a measured file icon by what it draws, a folder by its viewBox', () => {
-      // the square glossy shows in its nested svg is the clip of the glass, and the transform starts at its corner
-      const viewport = (text: string) => /<svg x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" viewBox/.exec(text)!.slice(1);
-      const clip = (text: string) => /<clipPath id="ctk-v"><rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"\/>/.exec(text)!.slice(1);
+      const placed = (text: string) => /<g id="ctk-i">.*?<\/g><\/svg><\/g>/.exec(text)![0];
       const cases: Array<[string, IconKind, IconMetric | undefined]> = [
         [SQUARE, 'file', { box: [3, 3, 18, 18] }],
         [BADGE, 'file', { badge: [2, 2, 20, 20], box: [8, 8, 8, 8], holes: true }],
         [FOLDER, 'folder', { box: [12, 12, 8, 8] }],
         [SQUARE, 'file', undefined],
       ];
-      for (const [icon, kind, metric] of cases) {
-        const glass = glassIcon(icon, kind, metric);
-        const [x, y, width] = viewport(glossyIcon(icon, kind, metric));
-        assert.deepEqual(clip(glass), viewport(glossyIcon(icon, kind, metric)));
-        const [, left, top, scale] = /<g transform="translate\(([^ ]+) ([^)]+)\) scale\(([^)]+)\)/.exec(glass)!;
-        assert.deepEqual([left, top], [x, y]);
-        assert.ok(Math.abs(Number(scale) - Number(width) / 24) < 1e-4, `${scale} for ${width}`);
-      }
+      for (const [icon, kind, metric] of cases) assert.equal(placed(glassIcon(icon, kind, metric)), placed(glossyIcon(icon, kind, metric)));
     });
 
-    it('keeps the glossy style as it was: opaque, no outline', () => {
+    it('keeps the glossy style as it was: opaque', () => {
       const glossy = glossyIcon(SQUARE, 'file');
-      assert.ok(!glossy.includes('opacity="0.45"') && !glossy.includes('ctk-o'), glossy);
+      assert.ok(!glossy.includes('opacity="0.75"'), glossy);
       assert.ok(glossy.includes('<stop stop-color="#fff" stop-opacity="0.32"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-opacity="0"/><stop offset="1" stop-opacity="0.24"/>'));
       assert.ok(glossy.includes('<use href="#ctk-i" y="0.8" filter="url(#ctk-n)"/>') && glossy.includes('fill-opacity="0.6"'));
     });
 
-    it('marks a role like the glossy style: the icon smaller, its outline and light cut with it', () => {
+    it('marks a role like the glossy style: the icon smaller, its light cut with it', () => {
       const marked = glassIcon(SQUARE, 'file', undefined, 'run');
-      assert.match(marked, /<g clip-path="url\(#ctk-m\)"><g opacity="0\.45"><g id="ctk-i"><g clip-path="url\(#ctk-v\)"><g transform="translate\(0\.18 0\.18\) scale\(0\.56\)/);
-      assert.ok(marked.includes('<clipPath id="ctk-v"><rect x="0.18" y="0.18" width="13.44" height="13.44"/></clipPath>'), marked);
+      assert.match(marked, /<g clip-path="url\(#ctk-m\)"><g opacity="0\.75"><g id="ctk-i"><svg x="0\.18" y="0\.18" width="13\.44" height="13\.44" viewBox="0 0 24 24"/);
       assert.match(marked, /mask="url\(#ctk-e\)"\/><\/g><circle cx="12\.3" cy="12\.3" r="3\.7" fill="url\(#ctk-d\)"\/>/);
     });
 
@@ -521,7 +487,7 @@ describe('glass icons', () => {
       assert.equal(glassIcon('not an svg', 'file'), 'not an svg');
     });
 
-    it('takes the monochrome color on the icon and its outline, and keeps its masks white and black', () => {
+    it('takes the monochrome color on the icon, and keeps its masks white and black', () => {
       const monochrome = monochromeService.applyMonochrome(glassIcon(SQUARE, 'file'), true, '#546E7A');
       assert.ok(!monochrome.includes('#1565C0'), 'the icon is recolored');
       assert.ok(!monochrome.includes('flood-color'));
@@ -806,23 +772,23 @@ describe('glass icons', () => {
       rmSync(directory, { force: true, recursive: true });
     });
 
-    it('is glass by default: each icon of the plugin half transparent with its outline, no tile, the same icon names as before', async function () {
+    it('is glass by default: each icon of the plugin a quarter transparent, no tile, the same icon names as before', async function () {
       this.timeout(120_000);
       const { config, icon, theme } = await generate(IconStyle.Glass);
 
       assert.equal(getFileConfigHash(config), '', 'the default style adds nothing to the names of the icons');
       assert.equal(theme.atomConfig?.iconStyle, 'glass');
       const ts = icon(theme.fileExtensions!.ts);
-      assert.ok(ts.includes('<g opacity="0.45"><g id="ctk-i">') && ts.includes('mask="url(#ctk-ot)"'), 'a file icon is clear glass');
+      assert.ok(ts.includes('<g opacity="0.75"><g id="ctk-i">'), 'a file icon is clear glass');
       assert.ok(!ts.includes('url(#ctk-t)'), 'not on a tile');
       const json = icon(theme.fileExtensions!.json);
       assert.ok(json.includes('data-iconColor="JSON"'), 'the icon of the icon plugin, not the New UI glyph');
       // placed by what it draws, as in the glossy style
       assert.ok(json.includes('<rect x="0.7" y="2.525" width="14.6" height="10.95" fill="url(#ctk-g)"'), json);
       const src = icon(theme.folderNames!.src);
-      assert.ok(src.includes('data-folderColor') && src.includes('opacity="0.45"') && !src.includes('ctk-f'), 'the folder of the plugin as glass, not a tiled folder');
-      assert.ok(icon(theme.folderNamesExpanded!.src).includes('opacity="0.45"'));
-      assert.ok(icon(theme.folder!).includes('opacity="0.45"'), 'the default folder too');
+      assert.ok(src.includes('data-folderColor') && src.includes('opacity="0.75"') && !src.includes('ctk-f'), 'the folder of the plugin as glass, not a tiled folder');
+      assert.ok(icon(theme.folderNamesExpanded!.src).includes('opacity="0.75"'));
+      assert.ok(icon(theme.folder!).includes('opacity="0.75"'), 'the default folder too');
     });
 
     it('puts every file icon on a tile with the tile style, every folder a glass folder, under other file names', async function () {
@@ -885,7 +851,7 @@ describe('glass icons', () => {
       assert.equal(theme.light?.fileNames?.['main.go'], undefined, 'an icon without a variant for the light themes has one mark icon');
 
       const marked = icon(theme.fileNames!['main.go']);
-      assert.ok(marked.includes('opacity="0.45"') && marked.includes('url(#ctk-d)'), 'Go as glass, and the disc of the mark');
+      assert.ok(marked.includes('opacity="0.75"') && marked.includes('url(#ctk-d)'), 'Go as glass, and the disc of the mark');
       // the icon of the language under the mark: its first shape, after the definitions (the cut of the mark is a path)
       const shape = (text: string) => /<path[\s\S]*?\/>/.exec(text.slice(text.indexOf('id="ctk-i"')))![0];
       assert.equal(shape(marked), shape(icon(theme.fileExtensions!.go)));
@@ -910,7 +876,7 @@ describe('glass icons', () => {
       assert.equal(theme.folderNames!['.claude'], 'folder-claude');
       assert.equal(theme.folderNamesExpanded!['.claude'], 'folder-claude-open');
       assert.ok(icon(theme.folderNames!['.claude']).includes('data-folderColor="claude"'), 'a folder of the plugin shape like the others');
-      assert.ok(icon(theme.folderNamesExpanded!['.claude']).includes('opacity="0.45"'), 'with its expanded icon, as glass');
+      assert.ok(icon(theme.folderNamesExpanded!['.claude']).includes('opacity="0.75"'), 'with its expanded icon, as glass');
       assert.equal(theme.folderNames!.datasets, 'folder-db');
       assert.equal(theme.folderNames!.homework, 'folder-study');
       // the few names that keep another icon than the one of the JetBrains plugin
