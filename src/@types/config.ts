@@ -31,14 +31,18 @@ export enum FolderTheme {
 
 /**
  * How the file and folder icons are drawn:
- * - glass: every file icon is a glyph on the same rounded tile, every folder the same rounded folder (the default)
- * - glossy: the icons as the JetBrains plugin draws them, with the shading of the glass style over their own shape
- * - flat: the icons as the JetBrains plugin draws them (the look before the style existed)
+ * - glass: the icons as the JetBrains plugin draws them, as clear glass: half transparent, their outline opaque, a
+ *   little light on their top edges (the default, since 2026-11-29)
+ * - glossy: the icons as the JetBrains plugin draws them, opaque, lighter at the top and darker at the bottom
+ * - tile: every file icon is a glyph on the same rounded tile, every folder the same rounded folder (the glass style
+ *   until 2026-11-29)
+ * - flat: the icons as the JetBrains plugin draws them (the look before the styles existed)
  */
 export enum IconStyle {
   Flat = 'flat',
   Glass = 'glass',
   Glossy = 'glossy',
+  Tile = 'tile',
 }
 
 export enum PredefinedOpacity {

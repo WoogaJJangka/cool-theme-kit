@@ -3,7 +3,7 @@
  * `gradlew syncIcons`) takes from Cool Theme Kit besides `dist/`, for the settings it offers as VS Code does
  * (`docs/SAME_SCREEN.md`).
  *
- * - `<style>/` for each icon style (`glass/`, `glossy/`, `flat/`): the theme drawn with that `iconStyle` and the default
+ * - `<style>/` for each icon style (`glass/`, `glossy/`, `tile/`, `flat/`): the theme drawn with that `iconStyle` and the default
  *   settings otherwise, mixed with the other installed themes of `iconThemeLayers` as VS Code does by default (the
  *   names Cool Icons has no icon for get the one of Material Icon Theme). The names point to the same icons in every
  *   style, only the drawing of each icon changes: the plugin takes its mapping from `glass/` and the svg of each style.

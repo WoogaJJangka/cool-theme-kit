@@ -10,8 +10,6 @@ import { monochromeService } from 'src/icons/generators/MonochromeService';
 import { opacityService } from 'src/icons/generators/OpacityService';
 import { saturationService } from 'src/icons/generators/SaturationService';
 import {
-  glassFile,
-  glassFolder,
   glassIcon,
   glossyIcon,
   luminance,
@@ -21,6 +19,9 @@ import {
   paintCount,
   parseFolder,
   parseSvg,
+  tileFile,
+  tileFolder,
+  tileIcon,
   toEntry,
   toMetric,
 } from 'src/icons/glass/glassIcons';
@@ -31,7 +32,7 @@ import { glyphNotice, JETBRAINS_GLYPHS, toGlyph } from 'src/scripts/icons/jetbra
 import { FOLDER_NOTICE, folderIcon, folderIcons } from 'src/scripts/icons/syncFolderIcons';
 import { iconFolders, measureIcons, METRICS_FILE } from 'src/scripts/icons/syncIconMetrics';
 
-import type { IconMetrics, MetricEntry } from 'src/icons/glass/glassIcons';
+import type { IconKind, IconMetric, IconMetrics, MetricEntry } from 'src/icons/glass/glassIcons';
 import type { IconConfiguration } from 'src/models/IconConfiguration';
 
 const repoRoot = join(__dirname, '..', '..');
@@ -124,9 +125,9 @@ describe('glass icons', () => {
     });
   });
 
-  describe('glassFile', () => {
+  describe('tileFile', () => {
     it('draws an icon of one color as a white glyph on a tile of that color', () => {
-      const glass = glassFile(SQUARE, { box: [3, 3, 18, 18] });
+      const glass = tileFile(SQUARE, { box: [3, 3, 18, 18] });
       assert.match(glass, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 16 16" width="16px" height="16px">/);
       assert.ok(glass.includes(`stop-color="${mixColors('#1565c0', '#ffffff', 0.18)}"`), 'the tile is lighter at the top');
       assert.ok(glass.includes(`stop-color="${mixColors('#1565c0', '#000000', 0.16)}"`), 'and darker at the bottom');
@@ -135,72 +136,72 @@ describe('glass icons', () => {
     });
 
     it('gives a light tile a dark glyph', () => {
-      const glass = glassFile(YELLOW, { box: [3, 3, 18, 18] });
+      const glass = tileFile(YELLOW, { box: [3, 3, 18, 18] });
       assert.ok(glass.includes(`<feFlood flood-color="${mixColors('#ffcb6b', '#000000', 0.74)}"/>`));
     });
 
     it('centers the box of the glyph on the tile, with the size of a square glyph', () => {
       // 18 units wide in a viewBox of 24: 10.2 wide on the tile, 24 units are 13.6
-      const glass = glassFile(SQUARE, { box: [3, 3, 18, 18] });
+      const glass = tileFile(SQUARE, { box: [3, 3, 18, 18] });
       assert.ok(glass.includes('<svg x="1.2" y="1.2" width="13.6" height="13.6" viewBox="0 0 24 24">'), glass);
     });
 
     it('draws a glyph made of lines larger: its lines are made for 16 pixels', () => {
-      const glass = glassFile(SQUARE, { box: [3, 3, 18, 18], lines: true });
+      const glass = tileFile(SQUARE, { box: [3, 3, 18, 18], lines: true });
       // 18 units are 11.6 on the tile, 24 units are 15.4667
       assert.ok(glass.includes('width="15.4667" height="15.4667" viewBox="0 0 24 24"'), glass);
     });
 
     it('makes a long glyph no longer than the tile allows', () => {
-      const glass = glassFile(svg('<path fill="#1565C0" d="M0 9h24v6H0z"/>'), { box: [0, 9, 24, 6] });
+      const glass = tileFile(svg('<path fill="#1565C0" d="M0 9h24v6H0z"/>'), { box: [0, 9, 24, 6] });
       assert.ok(glass.includes('width="11.6" height="11.6" viewBox="0 0 24 24"'), glass);
     });
 
     it('draws an icon of several colors as it is, on a dark tile', () => {
-      const glass = glassFile(TWO_COLORS, { box: [3, 3, 18, 18] });
+      const glass = tileFile(TWO_COLORS, { box: [3, 3, 18, 18] });
       assert.ok(!glass.includes('feFlood'), 'no glyph of one color');
       assert.ok(glass.includes(`stop-color="${mixColors('#3b4048', '#ffffff', 0.18)}"`));
       assert.ok(glass.includes('fill="#ffca28"'));
     });
 
     it('draws an icon of several colors as one glyph when its metric names the color of the tile', () => {
-      const glass = glassFile(TWO_COLORS, { box: [3, 3, 18, 18], color: '#ffca28' });
+      const glass = tileFile(TWO_COLORS, { box: [3, 3, 18, 18], color: '#ffca28' });
       assert.ok(glass.includes(`stop-color="${mixColors('#ffca28', '#ffffff', 0.18)}"`));
       assert.ok(glass.includes('operator="in"'));
     });
 
     it('draws the holes of a badge as the glyph', () => {
-      const glass = glassFile(BADGE, { box: [8, 8, 8, 8], holes: true });
+      const glass = tileFile(BADGE, { box: [8, 8, 8, 8], holes: true });
       assert.ok(glass.includes('<feComposite in2="SourceAlpha" operator="out"/>'), 'what the badge does not draw');
       assert.ok(glass.includes('<clipPath id="ctk-c"><rect x="2.9" y="2.9" width="10.2" height="10.2"/></clipPath>'), glass);
       assert.ok(glass.includes(`stop-color="${mixColors('#1565c0', '#ffffff', 0.18)}"`), 'the tile takes the color of the badge');
     });
 
     it('places an icon that was not measured by its viewBox', () => {
-      const glass = glassFile(SQUARE);
+      const glass = tileFile(SQUARE);
       assert.ok(glass.includes('<svg x="2.1" y="2.1" width="11.8" height="11.8" viewBox="0 0 24 24">'), glass);
     });
 
     it('keeps the namespaces of the icon and what its content inherits from its root', () => {
       const icon = svg('<use xlink:href="#a"/>', 'viewBox="0 0 8 8" fill="#00ff00" stroke-width="2" xmlns:xlink="http://www.w3.org/1999/xlink"');
-      const glass = glassFile(icon);
+      const glass = tileFile(icon);
       assert.ok(glass.startsWith('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 16 16"'));
       assert.ok(glass.includes('<g fill="#00ff00" stroke-width="2"><use xlink:href="#a"/></g>'));
     });
 
     it('uses ids no icon would use', () => {
-      const ids = [...glassFile(BADGE, { box: [8, 8, 8, 8], holes: true }).matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+      const ids = [...tileFile(BADGE, { box: [8, 8, 8, 8], holes: true }).matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
       assert.deepEqual(ids, ['ctk-t', 'ctk-r', 'ctk-k', 'ctk-c']);
     });
 
     it('leaves what is not an svg, or has no size, as it is', () => {
-      assert.equal(glassFile('not an svg'), 'not an svg');
-      assert.equal(glassFile('<svg><path/></svg>'), '<svg><path/></svg>');
-      assert.equal(glassFile(SQUARE, { box: [0, 0, 0, 5] }), SQUARE);
+      assert.equal(tileFile('not an svg'), 'not an svg');
+      assert.equal(tileFile('<svg><path/></svg>'), '<svg><path/></svg>');
+      assert.equal(tileFile(SQUARE, { box: [0, 0, 0, 5] }), SQUARE);
     });
   });
 
-  describe('glassFolder', () => {
+  describe('tileFolder', () => {
     it('splits a bundled folder icon into its folder shape and its badge', () => {
       const parts = parseFolder(FOLDER);
       assert.equal(parts?.color, '#5c6bc0');
@@ -217,7 +218,7 @@ describe('glass icons', () => {
     });
 
     it('draws a folder of its color, with its badge as a glyph on the front', () => {
-      const glass = glassFolder(FOLDER, false, { box: [12, 12, 8, 8] });
+      const glass = tileFolder(FOLDER, false, { box: [12, 12, 8, 8] });
       assert.ok(glass.includes(`stop-color="${mixColors('#5c6bc0', '#000000', 0.34)}"`), 'the back');
       assert.ok(glass.includes(`stop-color="${mixColors('#5c6bc0', '#ffffff', 0.3)}"`), 'the front');
       assert.ok(glass.includes('<feFlood flood-color="#ffffff"/>'));
@@ -227,30 +228,30 @@ describe('glass icons', () => {
     });
 
     it('draws an expanded folder with a lower front and a sheet', () => {
-      const closed = glassFolder(FOLDER, false, { box: [12, 12, 8, 8] });
-      const open = glassFolder(FOLDER, true, { box: [12, 12, 8, 8] });
+      const closed = tileFolder(FOLDER, false, { box: [12, 12, 8, 8] });
+      const open = tileFolder(FOLDER, true, { box: [12, 12, 8, 8] });
       assert.ok(closed.includes('<rect x=".5" y="5.1" width="15" height="9.4" rx="1.9"'));
       assert.ok(open.includes('<rect x=".5" y="7.3" width="15" height="7.2" rx="1.9"'));
       assert.ok(open.includes('opacity=".6"'));
     });
 
     it('draws a plain folder without a badge', () => {
-      const glass = glassFolder(PLAIN_FOLDER, false);
+      const glass = tileFolder(PLAIN_FOLDER, false);
       assert.ok(glass.includes(`stop-color="${mixColors('#78909c', '#ffffff', 0.3)}"`));
       assert.ok(!glass.includes('feFlood'));
     });
 
     it('draws a badge of several colors as it is', () => {
       const icon = FOLDER.replace('d="M12 12h8v8h-8z"/>', 'd="M12 12h8v8h-8z"/><path fill="#ff0000" d="M14 14h2v2h-2z"/>');
-      const glass = glassFolder(icon, false, { box: [12, 12, 8, 8] });
+      const glass = tileFolder(icon, false, { box: [12, 12, 8, 8] });
       assert.ok(!glass.includes('feFlood'));
       assert.ok(glass.includes('fill="#ff0000"'));
     });
 
     it('leaves a folder it cannot draw as it is: a badge that was not measured, another drawing', () => {
-      assert.equal(glassFolder(FOLDER, false), FOLDER);
-      assert.equal(glassFolder(SQUARE, false, { box: [3, 3, 18, 18] }), SQUARE);
-      assert.equal(glassIcon(SQUARE, 'folderOpen'), SQUARE);
+      assert.equal(tileFolder(FOLDER, false), FOLDER);
+      assert.equal(tileFolder(SQUARE, false, { box: [3, 3, 18, 18] }), SQUARE);
+      assert.equal(tileIcon(SQUARE, 'folderOpen'), SQUARE);
     });
   });
 
@@ -258,7 +259,7 @@ describe('glass icons', () => {
     const metric = { box: [3, 3, 18, 18] as [number, number, number, number] };
 
     it('draws the mark of a role over the corner of the tile, which is cut around it', () => {
-      const marked = glassFile(SQUARE, metric, 'run');
+      const marked = tileFile(SQUARE, metric, 'run');
       assert.match(marked, /<clipPath id="ctk-m"><path clip-rule="evenodd" d="M0 0H16V16H0ZM7\.8 12\.3a4\.5 4\.5 0 1 0 9 0a4\.5 4\.5 0 1 0 -9 0Z"\/>/);
       assert.match(marked, /<g clip-path="url\(#ctk-m\)"><rect width="16" height="16" rx="4\.6" fill="url\(#ctk-t\)"\/>/, 'the tile and its glyph are what is cut');
       assert.match(marked, /<\/g><circle cx="12\.3" cy="12\.3" r="3\.7" fill="url\(#ctk-d\)"\/>/, 'the disc is drawn over them');
@@ -267,8 +268,8 @@ describe('glass icons', () => {
     });
 
     it('draws the glyph under a mark smaller, towards the upper left', () => {
-      const plain = glassFile(SQUARE, metric);
-      const marked = glassFile(SQUARE, metric, 'run');
+      const plain = tileFile(SQUARE, metric);
+      const marked = tileFile(SQUARE, metric, 'run');
       const placed = (icon: string) => /<svg x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/.exec(icon)!.slice(1).map(Number);
       const [x, y, width] = placed(plain);
       const [markedX, markedY, markedWidth] = placed(marked);
@@ -280,7 +281,7 @@ describe('glass icons', () => {
 
     it('gives each role its color and its sign', () => {
       const signs = (['config', 'package', 'run', 'test'] as const).map((role) => {
-        const marked = glassFile(SQUARE, metric, role);
+        const marked = tileFile(SQUARE, metric, role);
         return marked.slice(marked.indexOf('<circle cx="12.3"'));
       });
       assert.equal(new Set(signs).size, 4);
@@ -289,7 +290,7 @@ describe('glass icons', () => {
     });
 
     it('moves the box of the holes of a badge with its glyph', () => {
-      const marked = glassFile(BADGE, { box: [8, 8, 8, 8], holes: true }, 'test');
+      const marked = tileFile(BADGE, { box: [8, 8, 8, 8], holes: true }, 'test');
       const [, x, , width] = /<clipPath id="ctk-c"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/.exec(marked)!.map(Number);
       assert.ok(Math.abs(x + width / 2 - 6.9) < 0.001);
     });
@@ -309,7 +310,7 @@ describe('glass icons', () => {
     });
 
     it('takes the monochrome color like the tile: the disc in the color, the sign lighter', () => {
-      const monochrome = monochromeService.applyMonochrome(glassFile(SQUARE, metric, 'package'), true, '#546E7A');
+      const monochrome = monochromeService.applyMonochrome(tileFile(SQUARE, metric, 'package'), true, '#546E7A');
       assert.ok(!monochrome.includes(mixColors('#548af7', '#ffffff', 0.22)), 'the disc is recolored');
       const sign = /<circle r="1\.45" fill="(#\w+)"\/>/.exec(monochrome)![1];
       const disc = /<linearGradient id="ctk-d"[^>]*><stop stop-color="(#\w+)"/.exec(monochrome)![1];
@@ -430,8 +431,111 @@ describe('glass icons', () => {
     });
   });
 
+  describe('glassIcon', () => {
+    it('draws the icon in its own shape and colors, half transparent, without a tile', () => {
+      const glass = glassIcon(TWO_COLORS, 'file');
+      assert.match(glass, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 16 16" width="16px" height="16px">/);
+      assert.ok(
+        glass.includes(
+          '<g opacity="0.45"><g id="ctk-i"><g clip-path="url(#ctk-v)"><g transform="translate(0 0) scale(0.666667) translate(0 0)"><g ><path fill="#1565C0" d="M3 3h18v18H3z"/><path fill="#ffca28" d="M8 8h8v8H8z"/></g></g></g></g></g>',
+        ),
+        glass,
+      );
+      assert.ok(glass.includes('<clipPath id="ctk-v"><rect x="0" y="0" width="16" height="16"/></clipPath>'), 'clipped to the square it shows');
+      assert.ok(!glass.includes('ctk-t') && !glass.includes('ctk-k') && !glass.includes('<rect width="16" height="16" rx='), 'no tile, no glyph color');
+    });
+
+    it('places the icon by a transform, not in a nested svg: JSVG masks a use of a nested svg in the units of its viewBox', () => {
+      // a viewBox of 2048: the scale keeps six digits, four would move the far side by half a unit
+      const large = glassIcon(svg('<path fill="#1565C0" d="M0 0h2048v2048H0z"/>', 'viewBox="0 0 2048 2048"'), 'file');
+      assert.ok(large.includes('<g transform="translate(0 0) scale(0.0078125) translate(0 0)">'), large);
+      assert.ok(!/<svg x=/.test(large));
+      // a viewBox that is not square: the square it shows, around its middle, as VS Code shows it
+      const wide = glassIcon(svg('<path fill="#1565C0" d="M0 0h32v16H0z"/>', 'viewBox="0 0 32 16"'), 'file');
+      assert.ok(wide.includes('<rect x="0" y="0" width="16" height="16"/></clipPath>') && wide.includes('scale(0.5) translate(0 8)'), wide);
+      // lengths in percent are of the viewBox: such an icon keeps its nested svg
+      const percent = glassIcon(svg('<mask id="a"><rect width="100%" height="100%" fill="#fff"/></mask><path fill="#1565C0" mask="url(#a)" d="M3 3h18v18H3z"/>'), 'file');
+      assert.ok(percent.includes('<svg x="0" y="0" width="16" height="16" viewBox="0 0 24 24">') && !percent.includes('ctk-v'), percent);
+    });
+
+    it('draws its outline again, opaque in its own colors: the icon without itself moved each way', () => {
+      const glass = glassIcon(SQUARE, 'file');
+      for (const [side, move] of [['t', 'y="0.8"'], ['b', 'y="-0.8"'], ['l', 'x="0.8"'], ['r', 'x="-0.8"']]) {
+        assert.ok(glass.includes(`<mask id="ctk-o${side}" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><use href="#ctk-i" filter="url(#ctk-w)"/><use href="#ctk-i" ${move} filter="url(#ctk-n)"/></mask>`), side);
+        // over the transparent icon, not in it: the use of the icon does not take the opacity of its parent
+        const body = glass.indexOf('</g></g></g></g></g>');
+        assert.ok(body > 0 && glass.indexOf(`<use href="#ctk-i" mask="url(#ctk-o${side})"/>`) > body, side);
+      }
+    });
+
+    it('lights it a little: a faint white at its top, a thin highlight on its top edges, no shade at its bottom', () => {
+      const glass = glassIcon(SQUARE, 'file');
+      assert.ok(glass.includes('<linearGradient id="ctk-g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0.08"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient>'), glass);
+      assert.ok(glass.includes('<use href="#ctk-i" y="0.5" filter="url(#ctk-n)"/></mask>'), 'top edges half a unit wide');
+      assert.ok(glass.endsWith('<rect width="16" height="16" fill="#fff" fill-opacity="0.28" mask="url(#ctk-e)"/></svg>'), glass);
+    });
+
+    it('places an icon as the glossy style does: a measured file icon by what it draws, a folder by its viewBox', () => {
+      // the square glossy shows in its nested svg is the clip of the glass, and the transform starts at its corner
+      const viewport = (text: string) => /<svg x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)" viewBox/.exec(text)!.slice(1);
+      const clip = (text: string) => /<clipPath id="ctk-v"><rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"\/>/.exec(text)!.slice(1);
+      const cases: Array<[string, IconKind, IconMetric | undefined]> = [
+        [SQUARE, 'file', { box: [3, 3, 18, 18] }],
+        [BADGE, 'file', { badge: [2, 2, 20, 20], box: [8, 8, 8, 8], holes: true }],
+        [FOLDER, 'folder', { box: [12, 12, 8, 8] }],
+        [SQUARE, 'file', undefined],
+      ];
+      for (const [icon, kind, metric] of cases) {
+        const glass = glassIcon(icon, kind, metric);
+        const [x, y, width] = viewport(glossyIcon(icon, kind, metric));
+        assert.deepEqual(clip(glass), viewport(glossyIcon(icon, kind, metric)));
+        const [, left, top, scale] = /<g transform="translate\(([^ ]+) ([^)]+)\) scale\(([^)]+)\)/.exec(glass)!;
+        assert.deepEqual([left, top], [x, y]);
+        assert.ok(Math.abs(Number(scale) - Number(width) / 24) < 1e-4, `${scale} for ${width}`);
+      }
+    });
+
+    it('keeps the glossy style as it was: opaque, no outline', () => {
+      const glossy = glossyIcon(SQUARE, 'file');
+      assert.ok(!glossy.includes('opacity="0.45"') && !glossy.includes('ctk-o'), glossy);
+      assert.ok(glossy.includes('<stop stop-color="#fff" stop-opacity="0.32"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-opacity="0"/><stop offset="1" stop-opacity="0.24"/>'));
+      assert.ok(glossy.includes('<use href="#ctk-i" y="0.8" filter="url(#ctk-n)"/>') && glossy.includes('fill-opacity="0.6"'));
+    });
+
+    it('marks a role like the glossy style: the icon smaller, its outline and light cut with it', () => {
+      const marked = glassIcon(SQUARE, 'file', undefined, 'run');
+      assert.match(marked, /<g clip-path="url\(#ctk-m\)"><g opacity="0\.45"><g id="ctk-i"><g clip-path="url\(#ctk-v\)"><g transform="translate\(0\.18 0\.18\) scale\(0\.56\)/);
+      assert.ok(marked.includes('<clipPath id="ctk-v"><rect x="0.18" y="0.18" width="13.44" height="13.44"/></clipPath>'), marked);
+      assert.match(marked, /mask="url\(#ctk-e\)"\/><\/g><circle cx="12\.3" cy="12\.3" r="3\.7" fill="url\(#ctk-d\)"\/>/);
+    });
+
+    it('uses ids no icon would use, each once', () => {
+      const ids = [...glassIcon(SQUARE, 'file', undefined, 'run').matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+      assert.ok(ids.length > 0 && ids.every((id) => id.startsWith('ctk-')), ids.join());
+      assert.equal(new Set(ids).size, ids.length, 'an id twice');
+    });
+
+    it('leaves what is not an svg, or has no size, as it is', () => {
+      const icon = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4v4H0z"/></svg>';
+      assert.equal(glassIcon(icon, 'file'), icon);
+      assert.equal(glassIcon('not an svg', 'file'), 'not an svg');
+    });
+
+    it('takes the monochrome color on the icon and its outline, and keeps its masks white and black', () => {
+      const monochrome = monochromeService.applyMonochrome(glassIcon(SQUARE, 'file'), true, '#546E7A');
+      assert.ok(!monochrome.includes('#1565C0'), 'the icon is recolored');
+      assert.ok(!monochrome.includes('flood-color'));
+      assert.match(monochrome, /values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/);
+    });
+
+    it('takes the opacity and the saturation on its root', () => {
+      const filtered = saturationService.applySaturation(opacityService.applyOpacity(glassIcon(SQUARE, 'file'), 0.5), 0.3);
+      assert.match(filtered, /^<svg filter="url\(#saturation\)" opacity="0.5" xmlns=/);
+    });
+  });
+
   describe('with the other filters of the icons', () => {
-    const glass = glassFile(BADGE, { box: [8, 8, 8, 8], holes: true });
+    const glass = tileFile(BADGE, { box: [8, 8, 8, 8], holes: true });
 
     it('takes the monochrome color: the tile and the glyph, not a transparency', () => {
       const monochrome = monochromeService.applyMonochrome(glass, true, '#546E7A');
@@ -702,22 +806,46 @@ describe('glass icons', () => {
       rmSync(directory, { force: true, recursive: true });
     });
 
-    it('is glass by default: tiles, glass folders, and the same icon names as before', async function () {
+    it('is glass by default: each icon of the plugin half transparent with its outline, no tile, the same icon names as before', async function () {
       this.timeout(120_000);
       const { config, icon, theme } = await generate(IconStyle.Glass);
 
       assert.equal(getFileConfigHash(config), '', 'the default style adds nothing to the names of the icons');
       assert.equal(theme.atomConfig?.iconStyle, 'glass');
+      const ts = icon(theme.fileExtensions!.ts);
+      assert.ok(ts.includes('<g opacity="0.45"><g id="ctk-i">') && ts.includes('mask="url(#ctk-ot)"'), 'a file icon is clear glass');
+      assert.ok(!ts.includes('url(#ctk-t)'), 'not on a tile');
+      const json = icon(theme.fileExtensions!.json);
+      assert.ok(json.includes('data-iconColor="JSON"'), 'the icon of the icon plugin, not the New UI glyph');
+      // placed by what it draws, as in the glossy style
+      assert.ok(json.includes('<rect x="0.7" y="2.525" width="14.6" height="10.95" fill="url(#ctk-g)"'), json);
+      const src = icon(theme.folderNames!.src);
+      assert.ok(src.includes('data-folderColor') && src.includes('opacity="0.45"') && !src.includes('ctk-f'), 'the folder of the plugin as glass, not a tiled folder');
+      assert.ok(icon(theme.folderNamesExpanded!.src).includes('opacity="0.45"'));
+      assert.ok(icon(theme.folder!).includes('opacity="0.45"'), 'the default folder too');
+    });
+
+    it('puts every file icon on a tile with the tile style, every folder a glass folder, under other file names', async function () {
+      this.timeout(120_000);
+      const { config, icon, theme } = await generate(IconStyle.Tile);
+
+      assert.notEqual(getFileConfigHash(config), '');
+      assert.notEqual(getFileConfigHash(config), getFileConfigHash({ ...config, iconStyle: IconStyle.Glossy }), 'not the names of the glossy icons');
       assert.ok(icon(theme.fileExtensions!.ts).includes('url(#ctk-t)'), 'a file icon is on a tile');
       assert.ok(icon(theme.fileExtensions!.pdf).includes('operator="out"'), 'PDF: the glyph cut out of the square');
       assert.ok(icon(theme.folderNames!.src).includes('url(#ctk-f)'), 'a folder icon is a glass folder');
       assert.ok(icon(theme.folderNamesExpanded!.src).includes('opacity=".6"'), 'an expanded folder holds a sheet');
       assert.ok(icon(theme.folder!).includes('url(#ctk-f)'), 'the default folder too');
+      const marked = icon(theme.fileNames!['main.go']);
+      assert.ok(marked.includes('url(#ctk-t)') && marked.includes('url(#ctk-d)'), 'the tile of Go, and the disc of the mark');
+      // the same tile as the icon of the language
+      const tile = (text: string) => /<linearGradient id="ctk-t".*?<\/linearGradient>/.exec(text)![0];
+      assert.equal(tile(marked), tile(icon(theme.fileExtensions!.go)));
     });
 
-    it('draws an expanded glass folder for a folder icon that only has a closed one', async function () {
+    it('draws an expanded tiled folder for a folder icon that only has a closed one', async function () {
       this.timeout(120_000);
-      const { icon, theme } = await generate(IconStyle.Glass);
+      const { icon, theme } = await generate(IconStyle.Tile);
       const closedOnly = readdirSync(join(repoRoot, 'iconGenerator', 'assets', 'icons', 'folders')).find(
         (file) => !existsSync(join(repoRoot, 'iconGenerator', 'assets', 'icons', 'foldersOpen', file)) && file !== 'seed.svg',
       );
@@ -727,9 +855,9 @@ describe('glass icons', () => {
       if (definition) assert.ok(icon(definition).includes('opacity=".6"'), closedOnly);
     });
 
-    it('draws the JetBrains New UI glyph of a file type that has one, on a tile of its color', async function () {
+    it('draws the JetBrains New UI glyph of a file type that has one on a tile of its color, with the tile style', async function () {
       this.timeout(120_000);
-      const { icon, theme } = await generate(IconStyle.Glass);
+      const { icon, theme } = await generate(IconStyle.Tile);
       const glyphs = join(repoRoot, 'assets', 'icons', 'glass', 'files');
       const color = (name: string) => mainPaint(readFileSync(join(glyphs, `${name}.svg`), 'utf8'))!;
 
@@ -757,10 +885,11 @@ describe('glass icons', () => {
       assert.equal(theme.light?.fileNames?.['main.go'], undefined, 'an icon without a variant for the light themes has one mark icon');
 
       const marked = icon(theme.fileNames!['main.go']);
-      assert.ok(marked.includes('url(#ctk-t)') && marked.includes('url(#ctk-d)'), 'the tile of Go, and the disc of the mark');
-      // the same tile as the icon of the language
-      const tile = (text: string) => /<linearGradient id="ctk-t".*?<\/linearGradient>/.exec(text)![0];
-      assert.equal(tile(marked), tile(icon(theme.fileExtensions!.go)));
+      assert.ok(marked.includes('opacity="0.45"') && marked.includes('url(#ctk-d)'), 'Go as glass, and the disc of the mark');
+      // the icon of the language under the mark: its first shape, after the definitions (the cut of the mark is a path)
+      const shape = (text: string) => /<path[\s\S]*?\/>/.exec(text.slice(text.indexOf('id="ctk-i"')))![0];
+      assert.equal(shape(marked), shape(icon(theme.fileExtensions!.go)));
+      assert.ok(shape(marked).includes('data-iconColor="Go"'));
 
       // a name with an icon of its own keeps it
       assert.equal(theme.fileNames!['main.js'], 'nodejs');
@@ -780,8 +909,8 @@ describe('glass icons', () => {
 
       assert.equal(theme.folderNames!['.claude'], 'folder-claude');
       assert.equal(theme.folderNamesExpanded!['.claude'], 'folder-claude-open');
-      assert.ok(icon(theme.folderNames!['.claude']).includes('url(#ctk-f)'), 'a glass folder like the others');
-      assert.ok(icon(theme.folderNamesExpanded!['.claude']).includes('opacity=".6"'), 'with its expanded icon');
+      assert.ok(icon(theme.folderNames!['.claude']).includes('data-folderColor="claude"'), 'a folder of the plugin shape like the others');
+      assert.ok(icon(theme.folderNamesExpanded!['.claude']).includes('opacity="0.45"'), 'with its expanded icon, as glass');
       assert.equal(theme.folderNames!.datasets, 'folder-db');
       assert.equal(theme.folderNames!.homework, 'folder-study');
       // the few names that keep another icon than the one of the JetBrains plugin

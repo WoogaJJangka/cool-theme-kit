@@ -7,7 +7,7 @@ import { findCustomIcon, findCustomOpenFolderIcon, getCustomIconName, isCustomIc
 import { FileCopies } from 'src/helpers/fileCopies';
 import { writeFileAtomicAsync } from 'src/helpers/fsUtils';
 import { getFileConfigHash, withDefaults } from 'src/icons/configUtils';
-import { glassIcon, glossyIcon, markedFile, toMetric } from 'src/icons/glass/glassIcons';
+import { glassIcon, glossyIcon, markedFile, tileIcon, toMetric } from 'src/icons/glass/glassIcons';
 import { ROLE_ICON_PREFIX } from 'src/icons/roles';
 import { IconConfiguration } from 'src/models/IconConfiguration';
 
@@ -25,20 +25,21 @@ import type { AtomConfig } from 'src/@types/config';
 import type { LanguageLookup, LayerTheme } from 'src/helpers/themeLayers';
 import type { IconGroup, IconKind, IconMetric, IconMetrics, IconRole } from 'src/icons/glass/glassIcons';
 
-/** The measures of the bundled icons the glass style places them with (`bun run sync:metrics`), in `assets/icons` */
+/** The measures of the bundled icons the glass, glossy and tile styles place them with (`bun run sync:metrics`), in `assets/icons` */
 const METRICS_FILE = 'metrics.json';
 
 /**
- * What an icon is drawn for in the glass and glossy styles, and what was measured for it (for the glass style, nothing for
- * an icon not bundled)
+ * What an icon is drawn for in the glass, glossy and tile styles, and what was measured for it (nothing for an icon not
+ * bundled)
  */
 type Glass = { kind: IconKind; metric?: IconMetric };
 
 const KINDS: Record<IconGroup, IconKind> = { files: 'file', folders: 'folder', foldersOpen: 'folderOpen' };
 
 /**
- * The JetBrains New UI glyphs (`bun run sync:glyphs`): in the glass style, a file icon with a file of its name in
- * this folder of `assets/icons` is drawn with it, in place of the icon of the icon plugin
+ * The JetBrains New UI glyphs (`bun run sync:glyphs`): in the tile style, a file icon with a file of its name in
+ * this folder of `assets/icons` is drawn with it, in place of the icon of the icon plugin. Named after the glass style,
+ * which drew tiles until 2026-11-29.
  */
 const GLYPHS_FOLDER = 'glass';
 
@@ -88,9 +89,9 @@ export class IconThemeGenerator {
   private readonly copies = new FileCopies();
   /** The files of `dist/layers` the mixed themes use, the others are removed */
   private layerFiles = new Set<string>();
-  /** The measures of the bundled icons, read for the glass style only */
+  /** The measures of the bundled icons, read for the styles but flat */
   private metrics: IconMetrics | undefined;
-  /** The files of the New UI glyphs (`json.svg`), and their folder: none with the flat style */
+  /** The files of the New UI glyphs (`json.svg`), and their folder: none but with the tile style */
   private glyphs = new Set<string>();
   private glyphsPath = '';
   /** Where each bundled file icon is drawn from (`go.svg`), and how: an icon with the mark of a role is drawn from it again */
@@ -298,8 +299,8 @@ export class IconThemeGenerator {
   }
 
   /**
-   * The measures of the bundled icons, for the glass and glossy styles. Without them (a package without the file) the
-   * file icons are placed by their viewBox and the glass folders stay as they are drawn: a worse look, not a failure.
+   * The measures of the bundled icons, for the glass, glossy and tile styles. Without them (a package without the file)
+   * the file icons are placed by their viewBox and the tiled folders stay as they are drawn: a worse look, not a failure.
    * @private
    */
   private readMetrics(): IconMetrics | undefined {
@@ -313,14 +314,14 @@ export class IconThemeGenerator {
     }
   }
 
-  /** The New UI glyphs of the glass style: a few file names, read once a generation */
+  /** The New UI glyphs of the tile style: a few file names, read once a generation */
   private readGlyphs() {
     this.glyphsPath = getFilesPath(join(this.iconGeneratorPath(), '..', 'assets', 'icons', GLYPHS_FOLDER));
-    const used = this.atomConfig.iconStyle === IconStyle.Glass && existsSync(this.glyphsPath);
+    const used = this.atomConfig.iconStyle === IconStyle.Tile && existsSync(this.glyphsPath);
     this.glyphs = new Set(used ? readdirSync(this.glyphsPath) : []);
   }
 
-  /** How an icon is drawn in the glass and glossy styles; nothing with the flat style */
+  /** How an icon is drawn in the glass, glossy and tile styles; nothing with the flat style */
   private glass(group: keyof IconMetrics, iconFile: string, kind: IconKind): Glass | undefined {
     if (this.atomConfig.iconStyle === IconStyle.Flat) return undefined;
     return { kind, metric: toMetric(this.metrics?.[group]?.[iconFile.replace(/\.svg$/, '')]) };
@@ -339,7 +340,7 @@ export class IconThemeGenerator {
       if (openIcons.has(iconFile)) continue;
 
       const hashedFile = hashedIconName(iconFile, fileConfigHash);
-      // the glass folder is drawn open, with the badge of the closed icon
+      // the folder is drawn open in the tile style, with the badge of the closed icon
       this.writeIcon(destination, hashedFile, join(foldersPath, iconFile), this.glass('folders', iconFile, 'folderOpen'));
     }
   }
@@ -361,7 +362,7 @@ export class IconThemeGenerator {
       const source = findCustomIcon(value);
       if (!source) continue;
       const target = `${getCustomIconName(value)}${fileConfigHash}.svg`;
-      // a file icon of the user is drawn in the style like the others (on a tile, or shaded); a folder icon is a whole drawing, kept as it is
+      // a file icon of the user is drawn in the style like the others (as glass, shaded, on a tile); a folder icon is a whole drawing, kept as it is
       const glass: Glass | undefined = this.atomConfig.iconStyle === IconStyle.Flat ? undefined : { kind: 'file' };
       this.writeIcon(getFilesPath(distributionPath), target, source, glass);
     }
@@ -389,7 +390,7 @@ export class IconThemeGenerator {
     for (const iconFile of iconFiles) {
       // apply color, opacity and saturation
       const hashedFile = hashedIconName(iconFile, fileConfigHash);
-      // a file type the JetBrains IDEs have their own icon for: its glyph in place of the icon, in the glass style
+      // a file type the JetBrains IDEs have their own icon for: its glyph in place of the icon, in the tile style
       const glyph = group === 'files' && this.glyphs.has(iconFile);
       const file = glyph ? join(this.glyphsPath, iconFile) : join(source, iconFile);
       const glass = this.glass(glyph ? 'glyphs' : group, iconFile, KINDS[group]);
@@ -425,9 +426,9 @@ export class IconThemeGenerator {
   }
 
   /**
-   * The filters of the icons (folder color, glass or glossy style, monochrome, opacity, saturation), for the content of
-   * an svg file. The style comes after the folder color, which the glass style reads from the icon, and before the
-   * others, which work on any svg. The mark of a role is drawn with the style, or alone on a flat icon.
+   * The filters of the icons (folder color, glass, glossy or tile style, monochrome, opacity, saturation), for the
+   * content of an svg file. The style comes after the folder color, which the tile style reads from the icon, and before
+   * the others, which work on any svg. The mark of a role is drawn with the style, or alone on a flat icon.
    */
   private filterSvg(content: string, glass?: Glass, role?: IconRole) {
     let svg = content;
@@ -435,9 +436,10 @@ export class IconThemeGenerator {
     // folder color
     svg = folderColorService.applyFolderColor(svg, this.atomConfig.folderColor);
 
-    // glass or glossy style
+    // glass, glossy or tile style
     if (glass && this.atomConfig.iconStyle === IconStyle.Glass) svg = glassIcon(svg, glass.kind, glass.metric, role);
     else if (glass && this.atomConfig.iconStyle === IconStyle.Glossy) svg = glossyIcon(svg, glass.kind, glass.metric, role);
+    else if (glass && this.atomConfig.iconStyle === IconStyle.Tile) svg = tileIcon(svg, glass.kind, glass.metric, role);
     else if (role) svg = markedFile(svg, role);
 
     // Monochrome

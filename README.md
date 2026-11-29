@@ -14,10 +14,10 @@
 - **Made for people coming from PyCharm or IntelliJ IDEA.** Every file and folder gets the icon PyCharm gives it with
   the Atom Material Icons plugin, and the colors and product icons are generated from the JetBrains sources, not drawn
   by hand.
-- **One look for every icon.** The file icons are glyphs on the same rounded glass tile and the folders the same
-  rounded glass folder, so thousands of logos read as one set, and a dark logo shows on a dark theme. The JetBrains
-  shapes come first: the New UI icon of the IDE where it has one, the logo of the icon plugin elsewhere. The flat icons
-  of the plugin are [one setting away](#icon-style).
+- **One look for every icon.** Every icon is drawn as clear glass: the JetBrains shape in its own colors, half
+  transparent, with its outline opaque and a little light on its top edges, all about the same size, so thousands of
+  logos read as one set. The flat icons of the plugin, glossy ones, or every file icon on the same rounded tile are
+  [one setting away](#icon-style).
 - **Take only what you want.** Installing the extension changes nothing: choose the file icons, the colors, the product
   icons and the fonts one by one. A user of the file icons alone keeps their own colors and font.
 - **Keep your other themes.** VS Code uses one theme of each kind; Cool Theme Kit mixes other installed themes into its
@@ -323,54 +323,45 @@ Your own [associations](#custom-associations) win over all of these.
 
 Cool Icons draws every icon in one style, **glass** by default:
 
-| Glass (default) | Glossy | Flat |
-|---|---|---|
-| ![The explorer with the glass icons](docs/screenshots/icon-style-glass.png) | ![The explorer with the glossy icons](docs/screenshots/icon-style-glossy.png) | ![The explorer with the flat icons](docs/screenshots/icon-style-flat.png) |
+| Glass (default) | Glossy | Tile | Flat |
+|---|---|---|---|
+| ![The explorer with the glass icons](docs/screenshots/icon-style-glass.png) | ![The explorer with the glossy icons](docs/screenshots/icon-style-glossy.png) | ![The explorer with the tiled icons](docs/screenshots/icon-style-tile.png) | ![The explorer with the flat icons](docs/screenshots/icon-style-flat.png) |
 
-- Every **file icon** is a glyph on the same rounded tile, in the color of the icon, with a soft gradient and a
-  highlight on its top edge. The glyphs all get about the same size, whatever the size of the logo they come from.
-- Every **folder** is the same rounded folder in its own color, with its badge as a glyph on the front. An expanded
-  folder shows the sheet it holds.
-- **The JetBrains shapes come first.** For a file type the JetBrains IDEs have their own New UI icon for (about
-  fifty: JSON, YAML, XML, HTML, CSS, JavaScript, TypeScript, Java, C, C#, SQL, Markdown, shell scripts, text, images,
-  archives, fonts…), the glyph is that icon and the tile takes its color. They are drawn for 16 pixels, with lines that
-  stay readable on a tile. The other types show the logo of the JetBrains icon plugin (Atom Material Icons).
-- A logo that is a badge with its glyph cut out (the square of Photoshop, the hexagon of Node.js, the disc of
-  Bitcoin) becomes the tile itself: its glyph is as large as the others, not a badge in a badge.
-- An icon drawn with several colors keeps them, on a dark tile.
-- A dark logo (GitHub, Vercel, Deno) shows on a dark theme and a light one on a light theme: the tile carries it.
+- **Glass** draws every icon as clear glass: the icon of the JetBrains icon plugin, in its own shape and colors, half
+  transparent, with its outline opaque in its own colors and a little light on its top edges. No tile, no border. The
+  icons all get about the same size: in the plugin some fill their 16 pixels to the edges and others half of it.
+  Folders keep the folder shape of the plugin and their badge, as glass too.
+- **Glossy** draws the same icons opaque, lighter at the top and darker at the bottom of each icon, with a highlight
+  along its top edges.
+- **Tile** puts every file icon on the same rounded tile in the color of the icon, with its shape as a glyph on it, and
+  makes every folder the same rounded folder in its own color, with its badge as a glyph on the front (an expanded
+  folder shows the sheet it holds). For a file type the JetBrains IDEs have their own New UI icon for (about fifty:
+  JSON, YAML, XML, HTML, CSS, JavaScript, TypeScript, Java, C, C#, SQL, Markdown, shell scripts, text, images,
+  archives, fonts…), the glyph is that icon and the tile takes its color. A logo that is a badge with its glyph cut out
+  (the square of Photoshop, the hexagon of Node.js) becomes the tile itself, and a dark logo (GitHub, Vercel, Deno)
+  shows on a dark theme: the tile carries it. This was the glass style of the earlier versions.
+- **Flat** draws the icons as the JetBrains icon plugin does, each logo with its own shape and size.
 
-Only what survives at the 16 pixels of the explorer is drawn: the rounded shape, the gradient and one highlight. Which
-icon a name gets does not change: the [associations](#associations) are the same in every style, and so are the
-settings below (folder color, opacity, saturation, monochrome, icon packs). The file icons of the other themes
-[mixed in](#mixing-icon-themes) and your [custom SVG icons](#custom-svg-icons) go on a tile too; the folder icons of
-other themes and your custom folder icons are whole drawings, kept as they are.
+Only what survives at the 16 pixels of the explorer is drawn: no blur and no refraction, only a transparency, an
+outline, a gradient and a highlight. Which icon a name gets does not change: the [associations](#associations) are the
+same in every style, and so are the settings below (folder color, opacity, saturation, monochrome, icon packs). The
+marks of the [names with a role](#names-with-a-role) go over the corner of the icon in every style. The file icons of
+the other themes [mixed in](#mixing-icon-themes) and your [custom SVG icons](#custom-svg-icons) are drawn in the style
+too; the folder icons of other themes and your custom folder icons are whole drawings, kept as they are.
 
-To get the icons as the JetBrains icon plugin draws them, for every file type:
-
-```json
-{
-  "a-file-icon-vscode.iconStyle": "flat"
-}
-```
-
-**Glossy** is the glass without the tile: every icon is the one of the JetBrains icon plugin, with its own shape and
-colors as in flat, and only the shading of the glass style goes over what it draws: the same gradient, lighter at the
-top and darker at the bottom of each icon, and a highlight along its top edges. No tile, no border. The icons all get
-about the same size, as the glyphs on the tiles: in the plugin some fill their 16 pixels to the edges and others half
-of it. The marks of the
-[names with a role](#names-with-a-role) go over its corner as in flat, on the disc of the glass style. The file icons of
-the other themes and your custom SVG icons are shaded too; their folder icons are kept as they are.
+To get the tiles back:
 
 ```json
 {
-  "a-file-icon-vscode.iconStyle": "glossy"
+  "a-file-icon-vscode.iconStyle": "tile"
 }
 ```
+
+`"glossy"` and `"flat"` the same way.
 
 ## File Icons
 
-The icons before the glass style (`"iconStyle": "flat"`):
+The icons as the JetBrains icon plugin draws them (`"iconStyle": "flat"`):
 
 ![File Icons](https://raw.githubusercontent.com/mallowigi/iconGenerator/master/assets/files.png)
 
@@ -842,8 +833,8 @@ Here's a list of the available commands:
 ## Differences with the JetBrains plugin
 
 Cool Icons gives every name the icon the JetBrains plugin gives it, and draws it in its own [glass style](#icon-style)
-by default. `"a-file-icon-vscode.iconStyle": "flat"` draws the icons as the plugin does, and `"glossy"` the same icons
-with the shading of the glass style. Three things differ on
+by default. `"a-file-icon-vscode.iconStyle": "flat"` draws the icons as the plugin does, `"glossy"` the same icons
+opaque and shaded, and `"tile"` as glyphs on tiles. Three things differ on
 purpose, all described in [Associations](#associations): the marks of the [names with a role](#names-with-a-role)
 (`"a-file-icon-vscode.roleMarks": false` removes them), the icons of [common names](#common-names) the plugin has
 none for, and a few everyday names that keep another icon than the one of the plugin.

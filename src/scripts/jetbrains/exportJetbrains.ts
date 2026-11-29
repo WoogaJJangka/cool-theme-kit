@@ -103,7 +103,7 @@ const changedIcons = async (iconStyle: IconStyle) => {
   return icons;
 };
 
-/** The icon styles but glass: flat, and glossy where the generator has it */
+/** The icon styles but glass: glossy, tile and flat */
 const OTHER_STYLES = Object.values(IconStyle).filter((style) => style !== IconStyle.Glass);
 
 type ChangedIcons = Awaited<ReturnType<typeof changedIcons>>;

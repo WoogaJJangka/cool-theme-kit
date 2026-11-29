@@ -23,9 +23,11 @@
   (파일 아이콘의 `iconThemeLayers`·`iconThemeByName` 과 같은 규칙을 색·제품 아이콘에도). 섞은 결과는 테마 파일을 다시
   써서 반영하고, VS Code 가 다시 읽지 않는 것(색·제품 아이콘)은 창 다시 로드를 권한다.
 - **아이콘 모양은 유리 스타일이 기본(2026-11-25 사용자 결정)**: 어떤 이름에 어떤 아이콘이 붙는지는 계속 JetBrains(PyCharm + Atom
-  Material Icons)를 따르고(`jetbrainsParity.test.ts`), 그리는 방식만 바꾼다. 파일 = 같은 둥근 타일 위의 글리프, 폴더 = 같은 둥근
-  폴더(종류별 색 유지) + 배지 글리프. 예전 평면 모양은 `iconStyle: "flat"` 로 남긴다. 타일·테두리 없이 플러그인 아이콘 모양 그대로에
-  유리 음영만 입힌 `iconStyle: "glossy"`(광택)도 고를 수 있다(2026-11-27 사용자 요청, 기본은 여전히 유리).
+  Material Icons)를 따르고(`jetbrainsParity.test.ts`), 그리는 방식만 바꾼다. **유리 = 타일 없는 맑은 유리(2026-11-29 사용자 결정)**:
+  "타일 테두리가 답답하다"는 요청으로, 플러그인 아이콘을 제 모양·색 그대로 45% 반투명 + 제 색의 불투명한 테두리 + 위쪽 가장자리의 약한 빛
+  (시안 셋 중 C, 빛 세기 넷 중 C-2. 빛이 세면 파이썬처럼 가는 아이콘이 하얗게 떠서 싫다고 함). 그 전의 유리(파일 = 같은 둥근 타일 위의
+  글리프, 폴더 = 같은 둥근 폴더 + 배지 글리프)는 `iconStyle: "tile"`(타일)로 남긴다. 예전 평면 모양은 `iconStyle: "flat"`, 불투명에
+  음영만 입힌 `iconStyle: "glossy"`(광택, 2026-11-27 사용자 요청)도 고를 수 있다.
   **JetBrains 형태가 기본이라는 것을 잊지 않는다(사용자가 같은 날 다시 강조)**: 글리프를 새로 그리거나 다른 그림으로 바꾸지 않는다.
   글리프의 출처는 ① JetBrains 가 직접 그린 New UI 파일 아이콘이 있는 종류는 그 모양과 색(사용자 선택 "New UI 모양 우선"),
   ② 없는 종류는 JetBrains 아이콘 플러그인(Atom Material Icons) 모양. 다듬는다는 것은 이 둘 안에서 고르고 크기를 맞추는 일이다. 사용자 기준: 심플·모던 최우선, 16px 에서
@@ -79,10 +81,10 @@
 | 유지보수 점검 보고서 (GitHub·SonarQube MCP, 읽기 전용, 설정은 `docs/MAINTENANCE.md` 7장) | Claude Code 에서 `/maintenance-check [PR 번호] [--local]` |
 | lint (`vsce package` 가 먼저 돌림, 0 errors 유지) | `bun run lint` |
 | JetBrains 연결 규칙 동기화 | `bun run sync:upstream` |
-| 유리 스타일의 JetBrains New UI 글리프 받기 (`assets/icons/glass/files`, 대응표를 고치거나 고정 커밋이 바뀌면. 뒤에 `sync:metrics`) | `bun run sync:glyphs` |
+| 타일 스타일의 JetBrains New UI 글리프 받기 (`assets/icons/glass/files`, 대응표를 고치거나 고정 커밋이 바뀌면. 뒤에 `sync:metrics`) | `bun run sync:glyphs` |
 | 포크의 폴더 아이콘 다시 만들기 (`assets/icons/folders`·`foldersOpen`, `folderBadges.ts` 를 고치면. 뒤에 `sync:metrics`) | `bun run sync:folders` |
-| 유리 스타일용 아이콘 측정값 다시 쓰기 (`assets/icons/metrics.json`, 아이콘 SVG 가 바뀌면) | `bun run sync:metrics` |
-| 전체 아이콘을 16px·32px 시트로 그려 눈으로 검토 (무너지는 글리프 찾기) | `bun run sheet:icons` (`-- --flat` 평면, `--glossy` 광택, `--light`, `--only <이름,이름…>`, `--group files\|folders\|foldersOpen`. 그림은 `out/icon-sheets/<glass\|glossy\|flat>-<dark\|light>/`) |
+| 유리·광택·타일 스타일용 아이콘 측정값 다시 쓰기 (`assets/icons/metrics.json`, 아이콘 SVG 가 바뀌면) | `bun run sync:metrics` |
+| 전체 아이콘을 16px·32px 시트로 그려 눈으로 검토 (무너지는 글리프 찾기) | `bun run sheet:icons` (기본 유리, `-- --flat` 평면, `--glossy` 광택, `--tile` 타일, `--light`, `--only <이름,이름…>`, `--group files\|folders\|foldersOpen`. 그림은 `out/icon-sheets/<glass\|glossy\|tile\|flat>-<dark\|light>/`) |
 | JetBrains 색 테마 동기화 (고정 커밋 / 최신) | `bun run sync:colors` / `bun run sync:colors -- --latest` |
 | 문법 색을 JetBrains 와 비교 (실제 VS Code 문법으로 `test/colors` 샘플을 토큰으로 나눔, `.vscode-test` 에 받음) | `bun run check:colors` (`-- --report` 토큰마다 scope·색·규칙, 색 없는 scope) |
 | 같은 비교를 VS Code 내장 TypeScript 서버의 의미 토큰까지 얹어서 (TS·JS 샘플, 실제 VS Code 를 띄움, Linux 는 `xvfb-run -a`) | `bun run check:semantic` (`-- --report` 의미 토큰마다 종류·수식어·스타일) |
@@ -243,8 +245,10 @@
   섞기: `productIconThemeLayers`(fill/override/off)·`productIconByName`(id glob), 우선순위는 색·아이콘과 같다. 다른 테마 글꼴은
   `dist/layers/product/<테마>/` 로 복사하고 글리프마다 `fontId`(Islands 글꼴이 첫 번째라 fontId 없는 정의는 Islands). Cool Material Icons 도
   층으로 고를 수 있다(새 id `cool-material-product-icons`). 화살표 스타일(`arrowTheme`)은 Material 테마에만 적용. 섞기 화면 제품 아이콘 탭(`openThemeMixer` 에 'product' 인자).
-- 유리 스타일(`iconStyle`, `src/icons/glass/glassIcons.ts` 순수 함수 — 확장 호스트에는 SVG 를 그릴 것이 없다): `IconThemeGenerator.filterSvg`
-  에서 폴더 색 필터 **뒤**(색을 아이콘에서 읽는다), 단색·불투명도·채도 필터 **앞**(어떤 SVG 에도 듣는다)에 적용한다.
+- 아이콘 스타일(`iconStyle`, `src/icons/glass/glassIcons.ts` 순수 함수 — 확장 호스트에는 SVG 를 그릴 것이 없다): `IconThemeGenerator.filterSvg`
+  에서 폴더 색 필터 **뒤**(색을 아이콘에서 읽는다), 단색·불투명도·채도 필터 **앞**(어떤 SVG 에도 듣는다)에 적용한다. 유리(`glassIcon`)와
+  광택(`glossyIcon`)은 같은 `shadedIcon` 에 조명 값(`CLEAR`·`GLOSS`)만 다르게 준다(아래 "광택·유리 스타일"). 아래 타일 설명은
+  `iconStyle: "tile"`(`tileIcon`·`tileFile`·`tileFolder`, 2026-11-29 까지 이것이 유리였음): New UI 글리프 폴더 이름 `assets/icons/glass` 는 그대로다.
   - 파일: 단색 아이콘 = 그 색 타일 + 흰 글리프(밝은 타일(휘도 > 0.45, JS 노랑)은 어두운 글리프), 여러 색 아이콘 = 어두운 타일 + 원래 색
     그대로(한 색으로 누르면 대부분 덩어리가 된다), 글리프를 뚫은 배지(`holes`: TS 사각형·C# 육각형·HTML 방패) = 타일이 배지를 대신하고
     구멍이 글리프(배지가 그리지 않은 곳을 구멍 상자 안에서 칠함: `feComposite out` + clip). 글리프 크기는 긴 변 11.6·정사각 10.2 로 맞춘다.
@@ -252,7 +256,7 @@
     `assets/icons/glass/files/<우리 아이콘 이름>.svg` 로 씀, 생성물·**손대지 않는다**): intellij-community
     `platform/icons/src/expui/fileTypes` 의 `_dark` 아이콘(어두운 테마 색)을 한 색 글리프로 바꾼 것. New UI 아이콘은 "선 색 + 그 색의
     어두운 안쪽 채움 + 글자용 회색"으로 그려져 있어서, 휘도 0.1 아래 채움은 지우고 나머지를 아이콘 색 하나로 칠한다(타일이 그 색을
-    가져감). 채운 도형 위에 글자를 얹은 것(JS·TS·CSS)은 대응표의 `ink` 로 글자만 남긴다(타일이 도형을 대신함). 생성기는 유리 스타일일 때
+    가져감). 채운 도형 위에 글자를 얹은 것(JS·TS·CSS)은 대응표의 `ink` 로 글자만 남긴다(타일이 도형을 대신함). 생성기는 타일 스타일일 때
     같은 이름의 파일 아이콘 대신 이 파일을 원본으로 쓴다(`_dark` 변형이 있는 아이콘은 두 파일 다 같은 글리프). 측정값은
     `metrics.json` 의 `glyphs`(구멍 판정 안 함, `"l"` = 선 글리프라 타일에서 더 크게: 긴 변 12.4·정사각 11.6). 평면 스타일은 쓰지 않는다.
     대응표에서 뺀 것: 파일 종류가 아닌 아이콘, 삽화(jenkins), 플러그인 로고가 더 나은 것(bazel·eclipse). 고정 커밋은 색 테마와 같은
@@ -277,11 +281,21 @@
     아이콘은 PC 글꼴에 따라 상자가 달라 재지 않는다: 번들되지 않은 아이콘처럼 viewBox 로 놓는다. Linux CI 에는 글꼴이 없다).
     개발 스크립트도 Sonar·CodeQL 이 본다: 명령줄 인자로 받은 문자열을 경로(S8707)나 정규식(js/regex-injection)으로 쓰지 않는다
     (`sheet:icons` 는 고정 폴더에 쓰고 `--only` 는 이름 목록). 새 아이콘이 들어오면 `sheet:icons` 로 보고 필요한 이름을 두 목록에 넣는다.
-  - 측정값이 없는 아이콘(사용자 커스텀 SVG, 섞는 다른 테마의 **파일** 아이콘)은 viewBox 로 놓고 같은 타일에 올린다. 다른 테마·사용자의
+  - 측정값이 없는 아이콘(사용자 커스텀 SVG, 섞는 다른 테마의 **파일** 아이콘)은 viewBox 로 놓고 그 스타일로 그린다(타일이면 같은 타일에). 다른 테마·사용자의
     **폴더** 아이콘은 통째 그림이라 그대로 둔다(`ThemeLayerGenerator` 가 파일용·폴더용 정의를 따로 복사한다).
   - `iconStyle` 은 기본값(glass)이 아닐 때만 아이콘 파일 이름 해시에 들어간다(`getFileConfigHash`). 밝은·어두운 테마 변형(`_dark`)은
-    그대로 두 벌이다(타일이라 둘 다 어느 배경에서나 보인다).
-- 광택 스타일(`iconStyle: "glossy"`, `glossyIcon`, 같은 파일): 평면처럼 플러그인 아이콘을 제 모양·색 그대로 두고 그린 곳에만 유리 음영을 얹는다.
+    그대로 두 벌이다(타일 스타일에서는 둘 다 어느 배경에서나 보이고, 유리·광택은 평면처럼 테마에 맞는 변형을 쓴다).
+- 광택·유리 스타일(`iconStyle: "glossy"`·`"glass"`, `shadedIcon`, 같은 파일): 평면처럼 플러그인 아이콘을 제 모양·색 그대로 두고 그린 곳에만 빛을 얹는다.
+  유리(`CLEAR`, 기본, 2026-11-29): 아이콘을 `<g opacity="0.45">` 로 감싸고, 위·아래·왼·오른쪽으로 0.8 옮긴 자기 모양을 뺀 마스크 넷
+  (`ctk-ot`·`ob`·`ol`·`or`)으로 아이콘을 불투명하게 다시 그려 제 색 테두리를 만든다(`<use href="#ctk-i">` 는 부모의 opacity 를 받지 않는다.
+  `feMorphology` 는 렌더러마다 달라 안 씀). 흰 빛은 약하게: 위 흰색 .08(.6 까지)·위 가장자리 .28(폭 .5)·검정 없음. 투명만으로는 어두운
+  테마에서 탁하고 밝은 테마에서 옅을 뿐이라 테두리가 유리처럼 보이게 하는 것이다(사용자가 세 시안을 보고 고름).
+  유리만 아이콘을 안쪽 `<svg>` 대신 `transform` + 보이는 정사각형 `clipPath`(`ctk-v`, `placeByTransform`)로 놓는다: JetBrains IDE 의 렌더러
+  JSVG 는 안쪽 `<svg>` 를 쓰는 `<use>` 에 마스크를 viewBox 단위로 걸어서, viewBox 500 인 TypeScript 는 테두리가 아이콘 전체를 덮고(불투명)
+  100 인 것은 테두리가 없었다(2026-11-29, PyCharm 2026.3 `intellij.libraries.jsvg.jar` 로 잼. 마스크를 rect 에 걸면 맞아서 광택은 괜찮다).
+  퍼센트 길이가 있는 아이콘(detekt, 폴더 idea)만 안쪽 `<svg>` 를 남긴다. 확인은 PyCharm 의 jsvg jar 를 classpath 에 둔 짧은 Java 프로그램
+  (`new SVGLoader().load(…)` → `doc.render(null, g, new ViewBox(…))`)으로 그려 resvg 그림과 나란히 본다.
+  광택(`GLOSS`, 출력은 2026-11-27 과 같은 바이트 — 플러그인 동기화에서 바뀌지 않게):
   크기는 맞춘다(2026-11-27 사용자 요청 "각 아이콘 다듬고 같은 느낌"): 플러그인 아이콘은 viewBox 로 놓으면 6~16픽셀로 제각각(절반은
   가장자리까지)이라, 파일 아이콘은 측정한 상자(뚫린 배지는 배지 전체 `badge`)로 놓고 긴 변 14.6·정사각 13(`GLOSSY_LONGEST`·`GLOSSY_SQUARE`,
   New UI 아이콘·섞는 Material 아이콘 크기쯤, 14/12.4·15.2/13.6 과 나란히 그려 가운데를 고름). 그라데이션은 그 상자의 위에서 아래로
@@ -291,8 +305,8 @@
   칠한다(`feFlood` 는 단색 설정이 색을 바꿔 마스크가 투명도가 된다). 마스크는 거의 불투명한 픽셀에만(알파 .5~1 → 0~1, `feFuncA` table):
   반쯤 덮인 가장자리·가는 틈에 음영을 얹으면 그 틈이 메워진다(pointwise·gnuplot 의 그물이 희게 됨). 세기는 사용자가 시안 넷 중 고른 B
   (위 흰색 .32·아래 검정 .24·하이라이트 .6, 2026-11-27). 필터로는 그라데이션을 못 그려서 마스크다. New UI 글리프는
-  쓰지 않는다(유리 전용). 역할 표시는 평면처럼 줄인 아이콘 + 유리 원. 다른 테마·사용자의 파일 아이콘은 음영을 입히고 폴더 아이콘은 그대로
-  (유리와 같은 범위). 플러그인 SVG 를 그대로 쓰므로 모양이 어긋나는지는 평면과 그린 영역(알파)을 비교해서 본다.
+  쓰지 않는다(타일 전용). 역할 표시는 평면처럼 줄인 아이콘 + 유리 원. 다른 테마·사용자의 파일 아이콘은 음영을 입히고 폴더 아이콘은 그대로
+  (타일과 같은 범위). 플러그인 SVG 를 그대로 쓰므로 모양이 어긋나는지는 평면과 그린 영역(알파)을 비교해서 본다.
 - 이름 규칙의 적용 순서(뒤가 이김): 손으로 쓴 것 → 그 팩 → `upstream.ts`(JetBrains) → **`common.ts` → `exceptions.ts`** → pycharm 팩
   → 사용자 `filesAssociations` → **역할 표시**(사용자가 정한 이름은 건너뜀). 폴더는 `folderIcons.ts` 의 나열 순서 그대로.
   - `sync:upstream` 은 플러그인의 **확장자 규칙**(`*.json` → JSON)도 "아는 이름"으로 보고 덮어쓴다. 그래서 `secrets.json` 같은 흔한
@@ -304,7 +318,7 @@
   - 역할 표시(`src/icons/roles.ts` 이름 표, 소문자·정확한 이름만 — 아이콘 테마에는 `test_*.py` 같은 패턴이 없다):
     `FileJsonGenerator.loadRoleMarks` 가 이름마다 **확장자가 받는 아이콘**을 찾아 `role-<역할>-<아이콘>` 정의를 만들고
     (어두운·밝은·고대비 구역마다), `IconThemeGenerator.writeRoleIcons` 가 그 아이콘의 원본을 표시와 함께 다시 그린다
-    (`glassFile(svg, metric, role)`, 평면 스타일은 `markedFile`). 표시가 붙지 않는 경우: 그 이름에 전용 아이콘이 있을 때
+    (`glassIcon`·`glossyIcon`·`tileIcon` 에 role, 평면 스타일은 `markedFile`). 표시가 붙지 않는 경우: 그 이름에 전용 아이콘이 있을 때
     (`fileNames[이름] !== 확장자 아이콘`: `main.js` = nodejs, pycharm 팩 없는 `manage.py` = django), 확장자 아이콘이 없거나 사용자
     SVG 일 때. `sync:upstream` 은 역할 이름도 플러그인에 물어본다(`test.kt` = testkt 는 전용 아이콘이라 표시 없이 그대로).
     `role-` 파일은 `isGeneratedIcon` 이라 쓰지 않게 되면 지워진다. 표시는 타일을 clip-path(evenodd)로 도려내고 원을 얹는다

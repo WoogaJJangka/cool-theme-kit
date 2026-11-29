@@ -2,18 +2,18 @@
  * Draws every bundled icon on contact sheets, at the size of the explorer (16px) and twice that, to review them by eye:
  * which ones fall apart when small, which glyph does not read on its tile.
  *
- * Usage: bun run sheet:icons [-- --flat|--glossy] [--light] [--only <icon names, with commas>] [--group files|folders|foldersOpen]
- * The sheets go to `out/icon-sheets/<glass|glossy|flat>-<dark|light>/` (not in git), emptied first.
+ * Usage: bun run sheet:icons [-- --flat|--glossy|--tile] [--light] [--only <icon names, with commas>] [--group files|folders|foldersOpen]
+ * The sheets go to `out/icon-sheets/<glass|glossy|tile|flat>-<dark|light>/` (not in git), emptied first.
  */
 import { Resvg } from '@resvg/resvg-js';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareCodeUnits } from 'src/helpers/utils';
-import { glassIcon, glossyIcon, toMetric } from 'src/icons/glass/glassIcons';
+import { glassIcon, glossyIcon, tileIcon, toMetric } from 'src/icons/glass/glassIcons';
 
 import { iconFolders, METRICS_FILE } from './syncIconMetrics';
 
-import type { IconGroup, IconKind, IconMetrics } from 'src/icons/glass/glassIcons';
+import type { IconGroup, IconKind, IconMetric, IconMetrics } from 'src/icons/glass/glassIcons';
 
 const root = join(__dirname, '..', '..', '..');
 const COLUMNS = 12;
@@ -35,11 +35,17 @@ const image = (href: string, left: number, top: number, side: number) =>
 /** Where the sheets go: a folder of the repository that git ignores, never a path of the command line */
 const OUTPUT = join(root, 'out', 'icon-sheets');
 
+/** How each style draws an icon: the icons of the plugin as they are, as glass, shaded; the New UI glyphs on tiles */
+const STYLES: Record<string, (svg: string, kind: IconKind, metric?: IconMetric) => string> = {
+  flat: (svg) => svg,
+  glass: glassIcon,
+  glossy: glossyIcon,
+  tile: tileIcon,
+};
+
 const sheets = () => {
-  const flat = process.argv.includes('--flat');
-  // the icons of the plugin as in flat, shaded
-  const glossy = !flat && process.argv.includes('--glossy');
-  const style = (flat && 'flat') || (glossy && 'glossy') || 'glass';
+  // glass by default, or --flat, --glossy, --tile
+  const style = ['flat', 'glossy', 'tile'].find((name) => process.argv.includes(`--${name}`)) ?? 'glass';
   const light = process.argv.includes('--light');
   const only = new Set(option('--only')?.split(',').filter(Boolean));
   const group = option('--group');
@@ -52,7 +58,7 @@ const sheets = () => {
   mkdirSync(output, { recursive: true });
 
   const { glyphs: glyphFolders, ...iconGroups } = iconFolders(root);
-  // the New UI glyph of a file icon, as the generator draws it in the glass style
+  // the New UI glyph of a file icon, as the generator draws it in the tile style
   const glyphOf = (icon: string) => glyphFolders.map((folder) => join(folder, `${icon}.svg`)).find((file) => existsSync(file));
 
   for (const [name, folders] of Object.entries(iconGroups) as Array<[IconGroup, string[]]>) {
@@ -74,11 +80,10 @@ const sheets = () => {
       for (const [index, icon] of part.entries()) {
         const x = (index % COLUMNS) * CELL.width;
         const y = Math.floor(index / COLUMNS) * CELL.height;
-        const glyph = name === 'files' && style === 'glass' ? glyphOf(icon) : undefined;
+        const glyph = name === 'files' && style === 'tile' ? glyphOf(icon) : undefined;
         const source = readFileSync(glyph ?? icons.get(icon)!, 'utf8');
-        let svg = source;
-        if (glossy) svg = glossyIcon(source, KINDS[name], toMetric(metrics[name][icon]));
-        else if (!flat) svg = glassIcon(source, KINDS[name], toMetric(metrics[glyph ? 'glyphs' : name][icon]));
+        const metric = toMetric(metrics[glyph ? 'glyphs' : name][icon]);
+        const svg = STYLES[style](source, KINDS[name], metric);
         const href = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
         body += image(href, x + 4, y + 1, 32) + image(href, x + 44, y + 9, 16);
         body += `<text x="${x + 4}" y="${y + 43}" font-family="Segoe UI, Arial, sans-serif" font-size="9.5" fill="${light ? '#444' : '#aaa'}">${escapeXml(icon.slice(0, 22))}</text>`;
