@@ -280,7 +280,10 @@ export const UI_MAP: Record<string, ColorSource[]> = {
   'gitDecoration.modifiedResourceForeground': ['color:FILESTATUS_MODIFIED'],
   'gitDecoration.deletedResourceForeground': ['color:FILESTATUS_DELETED'],
   'gitDecoration.renamedResourceForeground': ['color:FILESTATUS_RENAMED'],
-  'gitDecoration.untrackedResourceForeground': ['color:FILESTATUS_UNKNOWN'],
+  // Not FILESTATUS_UNKNOWN (red): VS Code paints the files with errors red too (list.errorForeground), where the IDE
+  // underlines them instead, so an untracked file looked like one with errors. The other purple of the file statuses
+  // (merged) instead (user's choice 2026-11-29, docs/SAME_SCREEN.md)
+  'gitDecoration.untrackedResourceForeground': ['color:FILESTATUS_MERGED'],
   'gitDecoration.ignoredResourceForeground': ['color:FILESTATUS_IDEA_FILESTATUS_IGNORED'],
   'gitDecoration.conflictingResourceForeground': ['color:FILESTATUS_IDEA_FILESTATUS_MERGED_WITH_CONFLICTS'],
   'gitDecoration.stageModifiedResourceForeground': ['color:FILESTATUS_MODIFIED'],

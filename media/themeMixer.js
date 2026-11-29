@@ -10,7 +10,6 @@
 
   /** @type {any} */
   let state;
-  const MODES = ['fill', 'override', 'off'];
 
   const t = (/** @type {string} */ key) => (state && state.strings[key]) || key;
 
@@ -76,24 +75,6 @@
   };
 
   /**
-   * @param {string} value
-   * @param {(value: string) => void} onChange
-   * @param {string} title
-   */
-  const modeSelect = (value, onChange, title) =>
-    h(
-      'select',
-      { onChange: (/** @type {Event} */ event) => onChange(/** @type {HTMLSelectElement} */ (event.target).value), title },
-      MODES.map((mode) =>
-        h('option', {
-          selected: mode === value,
-          text: t(`mode${mode[0].toUpperCase()}${mode.slice(1)}`),
-          value: mode,
-        }),
-      ),
-    );
-
-  /**
    * @param {string} selected
    * @param {string[]} exclude
    */
@@ -110,23 +91,155 @@
   const button = (/** @type {string} */ text, /** @type {() => void} */ onClick, /** @type {Record<string, any>} */ props = {}) =>
     h('button', { onClick, text, type: 'button', ...props });
 
-  const layersSection = () => {
-    const rows = state.layers.map((/** @type {any} */ layer, /** @type {number} */ index) =>
-      h('tr', {}, [
+  // ---------------------------------------------------------------- Layers, like resource packs
+
+  /**
+   * Where a layer of each list sits when none of its parts is on (the settings only keep `off`), by `<list>:<theme>`:
+   * kept in the state of the page so a layer turned off stays where it was
+   * @type {Record<string, 'above' | 'below'>}
+   */
+  const places = (vscode.getState() && vscode.getState().places) || {};
+
+  /**
+   * The list of the layers of one tab, drawn like the resource packs of a game: the theme of this extension is a row of
+   * its own that cannot be removed, the layers above it win over it (override) and the ones below only fill what it lacks
+   * (fill), the higher the stronger. Each part (files, folders…) is ticked on or off; a part keeps the mode it had until
+   * its row crosses the base (a setting written by hand can mix them).
+   * @param {{ list: string, layers: any[], parts: Array<{ key: string, label: string }>, base: string, extraHead?: string[],
+   *   extraCells?: (layer: any) => Node[], send: () => void }} options
+   */
+  const packList = ({ base, extraCells, extraHead = [], layers, list, parts, send: sendList }) => {
+    const placeOf = (/** @type {any} */ layer) => {
+      const modes = parts.map((part) => layer[part.key]).filter((mode) => mode !== 'off');
+      if (modes.includes('override')) return 'above';
+      if (modes.length > 0) return 'below';
+      return places[`${list}:${layer.theme}`] || 'below';
+    };
+    const modeOf = (/** @type {'above' | 'below'} */ place) => (place === 'above' ? 'override' : 'fill');
+    const above = layers.filter((layer) => placeOf(layer) === 'above');
+    const below = layers.filter((layer) => placeOf(layer) === 'below');
+    /** The rows from the top: the layers, and `null` for the base */
+    const order = [...above, null, ...below];
+
+    /** Write a new order of the rows: a layer that crossed the base takes the mode of its side for the parts that are on */
+    const apply = (/** @type {any[]} */ rows) => {
+      const baseIndex = rows.indexOf(null);
+      rows.forEach((layer, index) => {
+        if (!layer) return;
+        const place = index < baseIndex ? 'above' : 'below';
+        places[`${list}:${layer.theme}`] = place;
+        if (placeOf(layer) === place) return;
+        for (const part of parts) if (layer[part.key] !== 'off') layer[part.key] = modeOf(place);
+      });
+      saveState();
+      layers.splice(0, layers.length, ...rows.filter(Boolean));
+      render();
+      sendList();
+    };
+    const move = (/** @type {number} */ from, /** @type {number} */ to) => {
+      if (from === to || to < 0 || to >= order.length) return;
+      const rows = [...order];
+      const [row] = rows.splice(from, 1);
+      rows.splice(to, 0, row);
+      apply(rows);
+    };
+
+    /** @type {number | undefined} the row being dragged */
+    let dragged;
+    const dropTarget = (/** @type {DragEvent} */ event, /** @type {number} */ index) => {
+      const row = /** @type {HTMLElement} */ (event.currentTarget);
+      const box = row.getBoundingClientRect();
+      // the upper half of a row drops before it, the lower half after it
+      return event.clientY < box.top + box.height / 2 ? index : index + 1;
+    };
+    const dropEvents = (/** @type {number} */ index) => ({
+      onDragleave: (/** @type {DragEvent} */ event) => /** @type {HTMLElement} */ (event.currentTarget).classList.remove('drop-before', 'drop-after'),
+      onDragover: (/** @type {DragEvent} */ event) => {
+        if (dragged === undefined) return;
+        event.preventDefault();
+        const before = dropTarget(event, index) === index;
+        const row = /** @type {HTMLElement} */ (event.currentTarget);
+        row.classList.toggle('drop-before', before);
+        row.classList.toggle('drop-after', !before);
+      },
+      onDrop: (/** @type {DragEvent} */ event) => {
+        event.preventDefault();
+        if (dragged === undefined) return;
+        const target = dropTarget(event, index);
+        // the rows after the dragged one move up by one once it is taken out
+        move(dragged, target > dragged ? target - 1 : target);
+        dragged = undefined;
+      },
+    });
+
+    const rows = order.map((layer, index) => {
+      if (!layer) {
+        return h('tr', { className: 'base', title: t('baseTitle'), ...dropEvents(index) }, [
+          h('td', {}, [h('span', { className: 'handle locked', text: '🔒' }), h('strong', { text: base }), h('span', { className: 'badge base', text: t('baseBadge') })]),
+          ...parts.map(() => h('td', { className: 'part', text: '—' })),
+          ...extraHead.map(() => h('td', {})),
+          h('td', {}),
+        ]);
+      }
+      const place = index < order.indexOf(null) ? 'above' : 'below';
+      const cells = parts.map((part) => {
+        const box = /** @type {HTMLInputElement} */ (h('input', { checked: layer[part.key] !== 'off', title: part.label, type: 'checkbox' }));
+        box.addEventListener('change', () => {
+          places[`${list}:${layer.theme}`] = place;
+          saveState();
+          layer[part.key] = box.checked ? modeOf(place) : 'off';
+          sendList();
+        });
+        // a part of a hand-written setting whose mode is not the one of its side
+        const other = layer[part.key] !== 'off' && layer[part.key] !== modeOf(place);
+        return h('td', { className: 'part' }, [h('label', {}, [box, other && h('span', { className: 'badge', text: t(`mode${layer[part.key] === 'fill' ? 'Fill' : 'Override'}`) })])]);
+      });
+      return h('tr', {
+        className: place,
+        draggable: 'true',
+        onDragend: () => {
+          dragged = undefined;
+          for (const row of document.querySelectorAll('.drop-before, .drop-after')) row.classList.remove('drop-before', 'drop-after');
+        },
+        onDragstart: (/** @type {DragEvent} */ event) => {
+          dragged = index;
+          if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', layer.theme);
+          }
+        },
+        ...dropEvents(index),
+      }, [
         h('td', {}, [
+          h('span', { className: 'handle', text: '⠿', title: t('dragRow') }),
           h('span', { text: layer.label }),
+          layer.kind && h('span', { className: 'badge', text: t(layer.kind) }),
           !layer.installed && h('span', { className: 'badge', text: t('notInstalled') }),
         ]),
-        h('td', {}, [modeSelect(layer.files, (value) => { layer.files = value; sendLayers(); }, t('files'))]),
-        h('td', {}, [modeSelect(layer.folders, (value) => { layer.folders = value; sendLayers(); }, t('folders'))]),
+        ...cells,
+        ...(extraCells ? extraCells(layer).map((cell) => h('td', {}, [cell])) : []),
         h('td', { className: 'actions' }, [
-          button('↑', () => { move(index, -1); }, { disabled: index === 0, title: t('moveUp') }),
-          button('↓', () => { move(index, 1); }, { disabled: index === state.layers.length - 1, title: t('moveDown') }),
-          button('✕', () => { state.layers.splice(index, 1); render(); sendLayers(); }, { title: t('remove') }),
+          button('↑', () => move(index, index - 1), { disabled: index === 0, title: t('moveUp') }),
+          button('↓', () => move(index, index + 1), { disabled: index === order.length - 1, title: t('moveDown') }),
+          button('✕', () => { layers.splice(layers.indexOf(layer), 1); render(); sendList(); }, { title: t('remove') }),
         ]),
-      ]),
-    );
+      ]);
+    });
 
+    return h('table', { className: 'layers packs' }, [
+      h('thead', {}, [h('tr', {}, [h('th', { text: '' }), ...parts.map((part) => h('th', { text: part.label })), ...extraHead.map((text) => h('th', { text })), h('th', { text: '' })])]),
+      h('tbody', {}, rows),
+    ]);
+  };
+
+  /** A layer added goes on top, like a resource pack: every part of it on, over the theme of this extension */
+  const newLayer = (/** @type {string} */ list, /** @type {string} */ theme, /** @type {string[]} */ parts) => {
+    places[`${list}:${theme}`] = 'above';
+    saveState();
+    return Object.fromEntries(parts.map((part) => [part, 'override']));
+  };
+
+  const layersSection = () => {
     const used = state.layers.map((/** @type {any} */ layer) => layer.theme);
     const available = state.themes.filter((/** @type {any} */ theme) => !used.includes(theme.id));
     const select = available.length > 0 ? themeSelect(available[0].id, used) : undefined;
@@ -134,34 +247,25 @@
     return h('section', {}, [
       h('h2', { text: t('layers') }),
       h('p', { className: 'hint', text: t('layersHint') }),
-      state.layers.length > 0
-        ? h('table', { className: 'layers' }, [
-          h('thead', {}, [h('tr', {}, [h('th', { text: '' }), h('th', { text: t('files') }), h('th', { text: t('folders') }), h('th', { text: '' })])]),
-          h('tbody', {}, rows),
-        ])
-        : h('p', { className: 'empty', text: t('noLayers') }),
+      packList({
+        base: state.own.label,
+        layers: state.layers,
+        list: 'icons',
+        parts: [{ key: 'files', label: t('files') }, { key: 'folders', label: t('folders') }],
+        send: sendLayers,
+      }),
       select
         ? h('div', { className: 'add' }, [
           select,
           button(t('addLayer'), () => {
-            state.layers.push({ files: 'fill', folders: 'fill', installed: true, label: label(select.value), theme: select.value });
+            const layer = { ...newLayer('icons', select.value, ['files', 'folders']), installed: true, label: label(select.value), theme: select.value };
+            state.layers.unshift(layer);
             render();
             sendLayers();
           }),
         ])
         : state.themes.length === 0 && h('p', { className: 'empty', text: t('noThemes') }),
     ]);
-  };
-
-  /**
-   * @param {number} index
-   * @param {number} offset
-   */
-  const move = (index, offset) => {
-    const [layer] = state.layers.splice(index, 1);
-    state.layers.splice(index + offset, 0, layer);
-    render();
-    sendLayers();
   };
 
   const byNameSection = () => {
@@ -287,48 +391,20 @@
     });
   const sendColorByKey = () => send({ byKey: state.colors.byKey, type: 'colorByKey' });
 
-  /**
-   * @param {number} index
-   * @param {number} offset
-   */
-  const moveColorLayer = (index, offset) => {
-    const [layer] = state.colors.layers.splice(index, 1);
-    state.colors.layers.splice(index + offset, 0, layer);
-    render();
-    sendColorLayers();
-  };
-
   const colorLayersSection = () => {
     const layers = state.colors.layers;
-    const rows = layers.map((/** @type {any} */ layer, /** @type {number} */ index) =>
-      h('tr', {}, [
-        h('td', {}, [
-          h('span', { text: layer.label }),
-          layer.kind && h('span', { className: 'badge', text: t(layer.kind) }),
-          !layer.installed && h('span', { className: 'badge', text: t('notInstalled') }),
-        ]),
-        h('td', {}, [modeSelect(layer.ui, (value) => { layer.ui = value; sendColorLayers(); }, t('ui'))]),
-        h('td', {}, [modeSelect(layer.syntax, (value) => { layer.syntax = value; sendColorLayers(); }, t('syntax'))]),
-        h('td', {}, [
-          h(
-            'select',
-            {
-              onChange: (/** @type {Event} */ event) => {
-                layer.applyTo = /** @type {HTMLSelectElement} */ (event.target).value || undefined;
-                sendColorLayers();
-              },
-              title: t('applyTo'),
-            },
-            APPLY_TO.map((value) => h('option', { selected: (layer.applyTo || '') === value, text: t(/** @type {any} */ (APPLY_LABELS)[value]), value })),
-          ),
-        ]),
-        h('td', { className: 'actions' }, [
-          button('↑', () => moveColorLayer(index, -1), { disabled: index === 0, title: t('moveUp') }),
-          button('↓', () => moveColorLayer(index, 1), { disabled: index === layers.length - 1, title: t('moveDown') }),
-          button('✕', () => { layers.splice(index, 1); render(); sendColorLayers(); }, { title: t('remove') }),
-        ]),
-      ]),
-    );
+    const applyTo = (/** @type {any} */ layer) =>
+      h(
+        'select',
+        {
+          onChange: (/** @type {Event} */ event) => {
+            layer.applyTo = /** @type {HTMLSelectElement} */ (event.target).value || undefined;
+            sendColorLayers();
+          },
+          title: t('applyTo'),
+        },
+        APPLY_TO.map((value) => h('option', { selected: (layer.applyTo || '') === value, text: t(/** @type {any} */ (APPLY_LABELS)[value]), value })),
+      );
 
     const used = layers.map((/** @type {any} */ layer) => layer.theme);
     const available = state.colors.themes.filter((/** @type {any} */ theme) => !used.includes(theme.id));
@@ -337,18 +413,22 @@
     return h('section', {}, [
       h('h2', { text: t('colorLayers') }),
       h('p', { className: 'hint', text: t('colorLayersHint') }),
-      layers.length > 0
-        ? h('table', { className: 'layers' }, [
-          h('thead', {}, [h('tr', {}, [h('th', { text: '' }), h('th', { text: t('ui') }), h('th', { text: t('syntax') }), h('th', { text: t('applyTo') }), h('th', { text: '' })])]),
-          h('tbody', {}, rows),
-        ])
-        : h('p', { className: 'empty', text: t('noColorLayers') }),
+      packList({
+        base: t('base'),
+        extraCells: (layer) => [applyTo(layer)],
+        extraHead: [t('applyTo')],
+        layers,
+        list: 'colors',
+        parts: [{ key: 'ui', label: t('ui') }, { key: 'syntax', label: t('syntax') }],
+        send: sendColorLayers,
+      }),
       select
         ? h('div', { className: 'add' }, [
           select,
           button(t('addLayer'), () => {
             const theme = state.colors.themes.find((/** @type {any} */ item) => item.id === select.value);
-            layers.push({ installed: true, kind: theme && theme.kind, label: colorLabel(select.value), syntax: 'fill', theme: select.value, ui: 'fill' });
+            const modes = newLayer('colors', select.value, ['ui', 'syntax']);
+            layers.unshift({ ...modes, installed: true, kind: theme && theme.kind, label: colorLabel(select.value), theme: select.value });
             render();
             sendColorLayers();
           }),
@@ -518,7 +598,6 @@
 
   // ---------------------------------------------------------------- Product icons tab
 
-  const PRODUCT_MODES = ['fill', 'override', 'off'];
 
   const productLabel = (/** @type {string} */ id) => {
     const theme = state.product.themes.find((/** @type {any} */ item) => item.id === id);
@@ -543,36 +622,26 @@
 
   const productLayersSection = () => {
     const layers = state.product.layers;
-    const rows = layers.map((/** @type {any} */ layer, /** @type {number} */ index) =>
-      h('tr', {}, [
-        h('td', {}, [h('span', { text: layer.label }), !layer.installed && h('span', { className: 'badge', text: t('notInstalled') })]),
-        h('td', {}, [
-          h(
-            'select',
-            { onChange: (/** @type {Event} */ event) => { layer.mode = /** @type {HTMLSelectElement} */ (event.target).value; sendProductLayers(); } },
-            PRODUCT_MODES.map((mode) => h('option', { selected: mode === layer.mode, text: t(`mode${mode[0].toUpperCase()}${mode.slice(1)}`), value: mode })),
-          ),
-        ]),
-        h('td', { className: 'actions' }, [
-          button('↑', () => { const [item] = layers.splice(index, 1); layers.splice(index - 1, 0, item); render(); sendProductLayers(); }, { disabled: index === 0, title: t('moveUp') }),
-          button('↓', () => { const [item] = layers.splice(index, 1); layers.splice(index + 1, 0, item); render(); sendProductLayers(); }, { disabled: index === layers.length - 1, title: t('moveDown') }),
-          button('✕', () => { layers.splice(index, 1); render(); sendProductLayers(); }, { title: t('remove') }),
-        ]),
-      ]),
-    );
     const used = layers.map((/** @type {any} */ layer) => layer.theme);
     const available = state.product.themes.filter((/** @type {any} */ theme) => !used.includes(theme.id));
     const select = available.length > 0 ? productThemeSelect(available[0].id, used) : undefined;
+    const base = state.product.columns.find((/** @type {any} */ column) => column.id === 'base');
 
     return h('section', {}, [
       h('h2', { text: t('productLayers') }),
       h('p', { className: 'hint', text: t('productLayersHint') }),
-      layers.length > 0 ? h('table', { className: 'layers' }, [h('tbody', {}, rows)]) : h('p', { className: 'empty', text: t('noProductLayers') }),
+      packList({
+        base: base ? base.label : 'Cool Islands Icons',
+        layers,
+        list: 'product',
+        parts: [{ key: 'mode', label: t('use') }],
+        send: sendProductLayers,
+      }),
       select
         ? h('div', { className: 'add' }, [
           select,
           button(t('addLayer'), () => {
-            layers.push({ installed: true, label: productLabel(select.value), mode: 'fill', theme: select.value });
+            layers.unshift({ ...newLayer('product', select.value, ['mode']), installed: true, label: productLabel(select.value), theme: select.value });
             render();
             sendProductLayers();
           }),
@@ -643,7 +712,7 @@
   let tab = (vscode.getState() && vscode.getState().tab) || 'icons';
   let scroll = (vscode.getState() && vscode.getState().scroll) || 0;
   let restoreScroll = scroll > 0;
-  const saveState = () => vscode.setState({ scroll, tab });
+  const saveState = () => vscode.setState({ places, scroll, tab });
 
   let scrollFrame = 0;
   window.addEventListener('scroll', () => {
@@ -671,6 +740,12 @@
       }),
     ));
 
+  /** A theme VS Code reads only on a reload was rewritten: the notice of the extension may have gone to the notification center */
+  const reloadBar = (/** @type {'colors' | 'product'} */ kind) =>
+    state.reload && state.reload[kind]
+      ? h('div', { className: 'reload' }, [h('span', { text: t('reloadNeeded') }), button(t('reloadWindow'), () => vscode.postMessage({ type: 'reload' }))])
+      : undefined;
+
   /** The built-in combinations of themes: the command `choosePreset`, with its own preview */
   const presetBar = () =>
     h('div', { className: 'presets' }, [
@@ -684,6 +759,7 @@
     const pages = {
       colors: () => [
         state.colorActive ? undefined : h('p', { className: 'warning', text: t('colorInactive') }),
+        reloadBar('colors'),
         accentSection(),
         colorLayersSection(),
         colorByKeySection(),
@@ -691,6 +767,7 @@
       ],
       product: () => [
         state.productActive ? undefined : h('p', { className: 'warning', text: t('productInactive') }),
+        reloadBar('product'),
         productLayersSection(),
         productByNameSection(),
         productPreviewSection(),
