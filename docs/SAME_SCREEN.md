@@ -52,10 +52,6 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
    가져온다. 남은 것은 `activeIconPacks`, 층의 세부(`iconThemeByName`, override 모드, 다른 테마), 연결로 생긴 역할 표시 아이콘 중
    `dist/` 에 없는 것(VS Code 는 테마를 만들 때 그리고, 플러그인은 표시 없이 준다), 그리고 VS Code 설정을 바뀔 때마다 따라가는 것
    (지금은 버튼을 눌러 가져온다).
-   2026-11-29 부터 VS Code 의 유리(`glass`, 기본)는 타일 없는 맑은 유리이고, 그 전의 유리는 `tile`(타일)이다. 플러그인은 아직
-   유리 = 타일이고 `tile` 값이 없다: `syncIcons` 로 새 유리(`coolicons/`)를 받고, 타일을 새 선택지로(`out/jetbrains-icons/tile/`)
-   넣어야 같아진다. 새 유리는 PyCharm 2026.3 의 JSVG 로 그려 resvg 와 같은 것을 확인했다: 아이콘을 안쪽 `<svg>` 대신 `transform` 으로
-   놓아야 JSVG 가 테두리 마스크를 맞게 건다(Cool Theme Kit `CLAUDE.md` "광택·유리 스타일").
 2. **한글 대체 글꼴**: VS Code 는 고르면 `JetBrains Mono` 다음에 `D2Coding` 등을 쓰고, PyCharm 은 사용자가
    Settings > Editor > Font > Fallback font 에서 직접 정한다.
 
@@ -79,5 +75,7 @@ Cool Theme Kit 의 `test/colors`.
 - JetBrains: 플러그인 폴더에서 `./gradlew runIde -PrunIdeProject=<폴더>`(샌드박스 IDE, 사용자 PyCharm 설정은 그대로).
   다른 아이콘 플러그인(Atom Material Icons)이 없는 상태가 기준이다.
 - 아이콘 SVG 만 볼 때는 IDE 를 띄우지 않고 PyCharm 의 SVG 렌더러(JSVG, `lib/intellij.libraries.jsvg.jar`)로 그려 봐도 된다.
-  유리·광택 아이콘은 안쪽 `<svg>` 가 보이는 정사각형 밖을 잘라 그리는 것에 기대는데, JSVG 도 VS Code(Chromium)·resvg 처럼
-  자른다(2026-11-29, PyCharm 2026.3 으로 avro·factor 등 확인).
+  광택·타일 아이콘은 안쪽 `<svg>` 가, 유리 아이콘은 `clipPath` 가 보이는 정사각형 밖을 잘라 그리는 것에 기대는데, JSVG 도
+  VS Code(Chromium)·resvg 처럼 자른다(2026-11-29, PyCharm 2026.3 으로 avro·factor 등 확인). 단 JSVG 는 안쪽 `<svg>` 를 쓰는 `<use>` 에
+  마스크를 viewBox 단위로 걸어서, 유리(테두리를 마스크로 그림)는 아이콘을 `transform` 으로 놓는다(Cool Theme Kit `CLAUDE.md` "광택·유리 스타일").
+  2026-11-29 플러그인 PR WoogaJJangka/cool-theme-kit-jetbrains#5 로 새 유리와 `tile` 이 플러그인에도 들어갔다.
