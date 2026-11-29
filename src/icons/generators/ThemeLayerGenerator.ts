@@ -85,6 +85,12 @@ const extensionsOf = (fileName: string): string[] => {
 /** Last segment of a name: VS Code also accepts names with their parent folders (`.github/workflows`) */
 const lastSegment = (name: string) => name.slice(name.lastIndexOf('/') + 1);
 
+/**
+ * A name of a map as VS Code compares it (`fileIconThemeData.ts`): in lower case, except the language ids, which are
+ * case-sensitive (`testOutput`, `COBOL`)
+ */
+const nameOf = (map: MapKey, key: string) => (map === 'languageIds' ? key : normalizeName(key));
+
 /** The lower case names of the user's associations, without the `*.` and `**.` of the extensions */
 const names = (associations?: Record<string, string>) =>
   new Set(Object.keys(associations ?? {}).map((key) => normalizeName(key).replace(WILDCARD_PATTERN, '')));
@@ -98,14 +104,14 @@ const copySection = (section?: Section): Section => {
   return result;
 };
 
-/** A section with lower case names, as VS Code compares them */
+/** A section with its names as VS Code compares them ({@link nameOf}) */
 const lowerSection = (section?: Section): Section => {
   const result: Section = {};
   if (!section || typeof section !== 'object') return result;
 
   for (const map of [...MAPS.files, ...MAPS.folders]) {
     const entries = Object.entries(section[map] ?? {}).filter(([, value]) => typeof value === 'string');
-    result[map] = Object.fromEntries(entries.map(([key, value]) => [normalizeName(key), value]));
+    result[map] = Object.fromEntries(entries.map(([key, value]) => [nameOf(map, key), value]));
   }
   for (const key of [...DEFAULTS.files, ...DEFAULTS.folders]) {
     if (typeof section[key] === 'string') result[key] = section[key];
@@ -140,7 +146,7 @@ export class LayerReader {
     return resolveThemePath(this.theme.extensionPath, this.theme.path, path);
   }
 
-  /** The names of one of its maps */
+  /** The names of one of its maps, as VS Code compares them ({@link nameOf}) */
   keys(map: MapKey): string[] {
     return Object.keys(this.sections.base[map] ?? {});
   }
@@ -151,20 +157,21 @@ export class LayerReader {
     return typeof value === 'string' ? value : undefined;
   }
 
-  /** The hit for a name of one of the maps of this theme, as the other theme resolves it */
+  /** The hit for a name of one of the maps of this theme (`META-INF` too), as the other theme resolves it */
   hitFor(map: MapKey, key: string): Hit | undefined {
+    const name = nameOf(map, key);
     switch (map) {
       case 'fileNames': {
-        return this.hit(map, key) ?? this.hitFile(lastSegment(key));
+        return this.hit(map, name) ?? this.hitFile(lastSegment(name));
       }
       case 'fileExtensions': {
-        return this.hitExtension(key);
+        return this.hitExtension(name);
       }
       case 'languageIds': {
-        return this.hit(map, key);
+        return this.hit(map, name);
       }
       default: {
-        return this.hitFolder(map, key);
+        return this.hitFolder(map, name);
       }
     }
   }
@@ -247,6 +254,8 @@ export class ThemeLayerGenerator {
   private readonly readers = new Map<string, LayerReader | undefined>();
   /** This theme as it is before the layers, for the names `iconThemeByName` gives back to it */
   private own: LayerReader | undefined;
+  /** map -> name as VS Code compares it -> the keys of this theme for it, in its base section and its variants */
+  private readonly spellings = new Map<MapKey, Map<string, string[]>>();
   private readonly written = new Set<string>();
 
   constructor(
@@ -405,34 +414,38 @@ export class ThemeLayerGenerator {
 
   /**
    * The names of the user's own associations (`filesAssociations`, `languagesAssociations`, `foldersAssociations`),
-   * which an `override` layer does not replace.
+   * which an `override` layer does not replace. The language ids as written, like the language associations of this
+   * theme: they are case-sensitive.
    */
   private userNames(category: Category): (map: MapKey, key: string) => boolean {
     if (category === 'folders') {
       const folders = names(this.atomConfig.foldersAssociations);
-      return (_, key) => folders.has(key) || folders.has(lastSegment(key));
+      return (map, key) => {
+        const name = nameOf(map, key);
+        return folders.has(name) || folders.has(lastSegment(name));
+      };
     }
 
     const files = names(this.atomConfig.filesAssociations);
-    const languages = names(this.atomConfig.languagesAssociations);
-    return (map, key) => (map === 'languageIds' ? languages.has(key) : files.has(key));
+    const languages = new Set(Object.keys(this.atomConfig.languagesAssociations ?? {}).map((key) => key.trim()));
+    return (map, key) => (map === 'languageIds' ? languages.has(key) : files.has(nameOf(map, key)));
   }
 
   /**
    * Whether a theme already gives an icon to the name, taken before the associations of the layer are added: by file
    * name, by one of its extensions (the most specific wins in VS Code, `test.py` -> `py`), by its language, or by folder
-   * name.
+   * name. In any case, as VS Code compares them ({@link nameOf}: `META-INF` knows `meta-inf`), and in its variants too
+   * (a layer would replace the light icon of this theme for that name).
    */
   private knownNames(): (map: MapKey, name: string) => boolean {
-    const keys = (map?: NameMap) => new Set(Object.keys(map ?? {}));
-    const fileNames = keys(this.iconConfig.fileNames);
-    const fileExtensions = keys(this.iconConfig.fileExtensions);
-    const languageIds = keys(this.iconConfig.languageIds);
-    const folderNames = new Set([...keys(this.iconConfig.folderNames), ...keys(this.iconConfig.folderNamesExpanded)]);
-    const rootFolderNames = new Set([
-      ...keys(this.iconConfig.rootFolderNames),
-      ...keys(this.iconConfig.rootFolderNamesExpanded),
-    ]);
+    const sections = [this.iconConfig, ...VARIANTS.map((variant) => this.iconConfig[variant])];
+    const keys = (...maps: MapKey[]) =>
+      new Set(sections.flatMap((section) => maps.flatMap((map) => Object.keys(section?.[map] ?? {}).map((key) => nameOf(map, key)))));
+    const fileNames = keys('fileNames');
+    const fileExtensions = keys('fileExtensions');
+    const languageIds = keys('languageIds');
+    const folderNames = keys('folderNames', 'folderNamesExpanded');
+    const rootFolderNames = keys('rootFolderNames', 'rootFolderNamesExpanded');
 
     const isKnownFile = (fileName: string) => {
       const extensions = extensionsOf(fileName);
@@ -442,10 +455,11 @@ export class ThemeLayerGenerator {
       return language !== undefined && languageIds.has(language);
     };
 
-    return (map, name) => {
+    return (map, key) => {
+      const name = nameOf(map, key);
       switch (map) {
         case 'fileNames': {
-          return isKnownFile(lastSegment(name));
+          return fileNames.has(name) || isKnownFile(lastSegment(name));
         }
         case 'fileExtensions': {
           return isKnownFile(`file.${name}`);
@@ -455,30 +469,58 @@ export class ThemeLayerGenerator {
         }
         case 'folderNames':
         case 'folderNamesExpanded': {
-          return folderNames.has(lastSegment(name));
+          return folderNames.has(name) || folderNames.has(lastSegment(name));
         }
         case 'rootFolderNames':
         case 'rootFolderNamesExpanded': {
-          return rootFolderNames.has(lastSegment(name));
+          return rootFolderNames.has(name) || rootFolderNames.has(lastSegment(name));
         }
       }
     };
   }
 
   /**
+   * The key of a name in one of the maps of this theme: the one it already has, in any case ({@link nameOf}). A second
+   * key differing only in case makes the same CSS selector in VS Code, which then shows the icon of the rule it writes
+   * last (in the order of the definitions, not of the layers): `meta-inf` of Material Icon Theme won over `META-INF` of
+   * this theme. The other keys of the name are removed, in the variants too.
+   */
+  private keyOf(map: MapKey, key: string): string {
+    const sections = [this.iconConfig, ...VARIANTS.map((variant) => this.iconConfig[variant])];
+    let spellings = this.spellings.get(map);
+    if (!spellings) {
+      spellings = new Map();
+      for (const section of sections) {
+        for (const item of Object.keys(section?.[map] ?? {})) {
+          const known = spellings.get(nameOf(map, item)) ?? [];
+          if (!known.includes(item)) spellings.set(nameOf(map, item), [...known, item]);
+        }
+      }
+      this.spellings.set(map, spellings);
+    }
+
+    const [kept = key, ...others] = spellings.get(nameOf(map, key)) ?? [];
+    for (const other of others) for (const section of sections) delete section?.[map]?.[other];
+    spellings.set(nameOf(map, key), [kept]);
+    return kept;
+  }
+
+  /**
    * Map the name to the icon of the other theme, with its light and high contrast variants for that same entry.
    * A variant of this theme for the name is removed when the other theme has none, so its icon shows there too.
+   * The name keeps the key this theme has for it, in any case ({@link keyOf}).
    * Nothing changes when the other theme has no usable svg for it.
    */
-  private set(reader: LayerReader, map: MapKey, key: string, hit: Hit | undefined) {
+  private set(reader: LayerReader, map: MapKey, name: string, hit: Hit | undefined) {
     if (reader === this.own) {
-      this.setOwn(reader, map, key, hit);
+      this.setOwn(reader, map, name, hit);
       return;
     }
     const isFile = MAPS.files.includes(map);
     const base = hit && this.definition(reader, reader.lookup('base', hit), isFile);
     if (!base) return;
 
+    const key = this.keyOf(map, name);
     this.iconConfig[map] ??= {};
     this.iconConfig[map][key] = base;
 
@@ -495,10 +537,11 @@ export class ThemeLayerGenerator {
   }
 
   /** Map the name back to the icon of this theme, its own definitions (nothing to copy), with its variants for that entry */
-  private setOwn(reader: LayerReader, map: MapKey, key: string, hit: Hit | undefined) {
+  private setOwn(reader: LayerReader, map: MapKey, name: string, hit: Hit | undefined) {
     const base = hit && reader.lookup('base', hit);
     if (!hit || !base) return;
 
+    const key = this.keyOf(map, name);
     this.iconConfig[map] ??= {};
     this.iconConfig[map][key] = base;
     for (const variant of VARIANTS) {

@@ -592,6 +592,25 @@ describe('ConfigChangeDetector', () => {
     const colorOf = (theme: IconConfiguration, definition: string | undefined) =>
       /<path fill="(#\w+)"/.exec(readIcon(theme, definition ?? ''))?.[1];
 
+    /**
+     * The keys of the maps that differ from another key only in case, in the base section and the variants: VS Code
+     * compares the names in lower case (not the language ids) and makes one CSS selector of them, whose icon is then
+     * that of the rule it writes last
+     */
+    const caseClashes = (theme: IconConfiguration) =>
+      (['base', 'light', 'highContrast'] as const).flatMap((section) => {
+        const maps = section === 'base' ? theme : theme[section];
+        return (['fileExtensions', 'fileNames', 'folderNames', 'folderNamesExpanded', 'rootFolderNames', 'rootFolderNamesExpanded'] as const).flatMap((map) => {
+          const seen = new Set<string>();
+          return Object.keys(maps?.[map] ?? {}).flatMap((key) => {
+            const name = key.toLowerCase();
+            if (!seen.has(name)) seen.add(name);
+            else return [`${section} ${map} ${key}`];
+            return [];
+          });
+        });
+      });
+
     beforeEach(() => {
       testState.extensions = [];
     });
@@ -637,6 +656,45 @@ describe('ConfigChangeDetector', () => {
       assert.equal(theme.folderNamesExpanded?.src, own.folderNamesExpanded?.src);
       assert.equal(theme.file, own.file);
       assert.equal(theme.folder, own.folder);
+    });
+
+    it('knows a name of this theme in any case, and a language id only in its own case, for a fill layer', async () => {
+      const own = await ownTheme();
+      assert.ok(own.folderNames?.['META-INF'] && own.folderNamesExpanded?.['META-INF'], 'META-INF is no longer in this theme');
+      assert.ok(own.languageIds?.testOutput, 'testOutput is no longer in this theme');
+      // like Material Icon Theme: `meta-inf` (folder-config) would win over `META-INF` (folder-idea) in VS Code
+      installTheme('material-icon-theme', {
+        ...fallbackTheme,
+        fileExtensions: { PY: 'fb-python', ZZQ: 'fb-file' },
+        fileNames: { 'PACKAGE.JSON': 'fb-file', 'ZZ-Unknown': 'fb-file' },
+        folderNames: { '.META-INF': 'fb-folder', 'FB-Folder': 'fb-folder', 'meta-inf': 'fb-folder' },
+        folderNamesExpanded: { 'META-inf': 'fb-folder-open', 'meta-inf': 'fb-folder-open' },
+        languageIds: { Python: 'fb-lang', testOutput: 'fb-lang' },
+        light: { folderNames: { 'meta-inf': 'fb-folder' } },
+      });
+      await configChangeDetector.listenForChanges();
+      const theme = readTheme();
+
+      assert.deepEqual(caseClashes(theme), []);
+      for (const name of ['META-INF', '.META-INF']) {
+        assert.equal(theme.folderNames?.[name], own.folderNames?.[name], name);
+        assert.equal(theme.folderNamesExpanded?.[name], own.folderNamesExpanded?.[name], name);
+        assert.equal(theme.light?.folderNames?.[name], own.light?.folderNames?.[name], name);
+      }
+      assert.equal(theme.folderNames?.['meta-inf'], undefined);
+      assert.equal(theme.folderNamesExpanded?.['meta-inf'], undefined);
+      assert.equal(theme.light?.folderNames?.['meta-inf'], undefined);
+      assert.equal(theme.fileNames?.['package.json'], own.fileNames?.['package.json']);
+      assert.equal(theme.fileExtensions?.py, own.fileExtensions?.py);
+      // the names this theme does not know, with their key as VS Code compares it
+      assert.ok(theme.folderNames?.['fb-folder']?.startsWith('layer-'));
+      assert.ok(theme.fileNames?.['zz-unknown']?.startsWith('layer-'));
+      assert.ok(theme.fileExtensions?.zzq?.startsWith('layer-'));
+      // language ids are case-sensitive in VS Code: `Python` is another language, `testOutput` the one of this theme
+      assert.ok(theme.languageIds?.Python?.startsWith('layer-'), theme.languageIds?.Python);
+      assert.equal(theme.languageIds?.python, own.languageIds?.python);
+      assert.equal(theme.languageIds?.testOutput, own.languageIds?.testOutput);
+      assert.equal(theme.languageIds?.testoutput, undefined);
     });
 
     it('gives the folders this theme does not know the icons of a fill layer', async () => {
@@ -864,6 +922,34 @@ describe('ConfigChangeDetector', () => {
 
       assert.ok(theme.fileExtensions?.[extension]?.startsWith('layer-'));
       assert.equal(theme.light?.fileExtensions?.[extension], undefined);
+    });
+
+    it('replaces the icon of a name of this theme in any case, with an override layer and iconThemeByName', async () => {
+      installTheme('material-icon-theme', {
+        ...fallbackTheme,
+        folderNames: { 'meta-inf': 'fb-folder' },
+        folderNamesExpanded: { 'meta-inf': 'fb-folder-open' },
+        languageIds: { testOutput: 'fb-lang' },
+      });
+      installTheme('second', { ...fallbackTheme, folderNames: { '.meta-inf': 'fb-folder' }, folderNamesExpanded: {} }, '#222222');
+      await applySettings({
+        iconThemeByName: { '.Meta-Inf/': 'second' },
+        iconThemeLayers: [{ files: 'override', folders: 'override', theme: 'material-icon-theme' }],
+      });
+      const theme = readTheme();
+
+      assert.deepEqual(caseClashes(theme), []);
+      // the key of this theme, with the icons of the layer
+      assert.ok(theme.folderNames?.['META-INF']?.startsWith('layer-'), theme.folderNames?.['META-INF']);
+      assert.ok(theme.folderNamesExpanded?.['META-INF']?.startsWith('layer-'), theme.folderNamesExpanded?.['META-INF']);
+      assert.notEqual(theme.folderNamesExpanded?.['META-INF'], theme.folderNames?.['META-INF']);
+      assert.equal(theme.folderNames?.['meta-inf'], undefined);
+      assert.equal(colorOf(theme, theme.folderNames?.['.META-INF']), '#222222');
+      assert.equal(colorOf(theme, theme.folderNamesExpanded?.['.META-INF']), '#222222');
+      assert.equal(theme.folderNames?.['.meta-inf'], undefined);
+      // the language id of this theme, in its case
+      assert.ok(theme.languageIds?.testOutput?.startsWith('layer-'), theme.languageIds?.testOutput);
+      assert.equal(theme.languageIds?.testoutput, undefined);
     });
 
     it('keeps the user associations over an override layer, and the first listed override wins', async () => {

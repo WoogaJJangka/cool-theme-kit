@@ -19,6 +19,12 @@ All notable changes to this project will be documented in this file. Dates are d
   markuplint, Rspack, Self…) showed those shapes, which VS Code and the JetBrains IDEs leave out, and got a smaller
   glyph for them; a few (Rspack, Jakt, Visual Basic) were measured with shapes they hide. They now show what the icon
   shows, as large as the others, and the Kustomize badge is a tile with its glyph cut out like the other badges.
+- fix: with Material Icon Theme mixed in (the default), the `META-INF` folders (and `.META-INF`, `_META-INF`) showed
+  the config folder of Material Icon Theme instead of their own icon. VS Code compares the names in lower case, and
+  the layer added `meta-inf` next to `META-INF`. A layer now knows a name in any case: a `fill` layer leaves it alone,
+  and an `override` layer or `iconThemeByName` replaces its icon instead of adding the name a second time. Language
+  ids are case-sensitive and stay compared as they are (`testOutput` of Material Icon Theme no longer becomes a
+  `testoutput` that no language has).
 
 #### 1.8.1 (2026-11-27)
 
