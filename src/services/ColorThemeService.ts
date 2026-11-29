@@ -147,7 +147,7 @@ export class ColorThemeService {
     logger.info(`Color themes written: ${written.join(', ')}`);
 
     const selected = workspace.getConfiguration('workbench').get<string>('colorTheme');
-    if (selected && written.includes(selected)) offerReload(i18next.t('colors.reload', { theme: selected }));
+    if (selected && written.includes(selected)) offerReload(i18next.t('colors.reload', { theme: selected }), 'colors');
     return true;
   }
 }

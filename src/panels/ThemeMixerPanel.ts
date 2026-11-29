@@ -15,6 +15,7 @@ import { colorThemeService, listColorThemes } from 'src/services/ColorThemeServi
 import { configService } from 'src/services/ConfigService';
 import { listProductThemes, productIconService } from 'src/services/ProductIconService';
 import { logger } from 'src/services/LoggingService';
+import { isReloadWaiting, reloadWindow } from 'src/services/reloadNotice';
 import { normalizeAccent, normalizeAccentTargets } from 'src/themes/accent';
 import { normalizeColorLayers, parseColorKey, serializeColorLayers } from 'src/themes/colorLayers';
 import { ColorThemeGenerator, kindOf } from 'src/themes/ColorThemeGenerator';
@@ -74,7 +75,7 @@ type ViewMessage =
   | { layers: unknown; type: 'colorLayers' | 'layers' | 'productLayers' }
   | { samples: unknown; type: 'samples' }
   | { targets: unknown; type: 'accentTargets' }
-  | { type: 'choosePreset' | 'defaultSamples' | 'ready' | 'workspaceSamples' };
+  | { type: 'choosePreset' | 'defaultSamples' | 'ready' | 'reload' | 'workspaceSamples' };
 
 const TRANSLATED = [
   'accent',
@@ -94,6 +95,8 @@ const TRANSLATED = [
   'applyTo',
   'applying',
   'base',
+  'baseBadge',
+  'baseTitle',
   'byName',
   'byNameHint',
   'colorByKey',
@@ -105,6 +108,7 @@ const TRANSLATED = [
   'colorPreviewHint',
   'dark',
   'defaultSamples',
+  'dragRow',
   'keyPlaceholder',
   'light',
   'noColorByKey',
@@ -147,6 +151,8 @@ const TRANSLATED = [
   'preview',
   'presets',
   'presetsHint',
+  'reloadNeeded',
+  'reloadWindow',
   'previewHint',
   'remove',
   'result',
@@ -155,6 +161,7 @@ const TRANSLATED = [
   'title',
   'unpin',
   'updateSamples',
+  'use',
   'workspaceSamples',
 ] as const;
 
@@ -299,6 +306,10 @@ export class ThemeMixerPanel {
         }
         case 'choosePreset': {
           await commands.executeCommand(`${EXTENSION_KEY}.choosePreset`);
+          break;
+        }
+        case 'reload': {
+          await reloadWindow();
           break;
         }
         case 'accentPreview': {
@@ -494,6 +505,8 @@ export class ThemeMixerPanel {
       own: { id: ICON_THEME_ID, label: OWN_LABEL },
       product: { ...product, fonts: undefined },
       productActive: workspace.getConfiguration('workbench').get<string>('productIconTheme') === ISLANDS_PRODUCT_THEME_ID,
+      // the color and product icon themes were rewritten while selected: shown after a reload of the window
+      reload: { colors: isReloadWaiting('colors'), product: isReloadWaiting('product') },
       rows,
       samples: this.samples(),
       strings: Object.fromEntries(TRANSLATED.map((key) => [key, i18next.t(`themeMixer.${key}`)])),

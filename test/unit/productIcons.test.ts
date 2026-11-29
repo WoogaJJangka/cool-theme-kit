@@ -11,6 +11,7 @@ import {
   mixProductTheme,
   normalizeProductByName,
   normalizeProductLayers,
+  resolveProductIcon,
   serializeProductLayers,
   usedProductThemeIds,
 } from 'src/productIcons/productIconLayers';
@@ -72,6 +73,31 @@ describe('product icon layers', () => {
     const named = mixProductTheme(base, layers, [{ matches: (id) => id.startsWith('debug-'), theme: fluent }]).theme;
     assert.deepEqual(named.iconDefinitions['debug-start'], { fontCharacter: '\\f001', fontId: 'fluent-icons-fluent' });
     assert.deepEqual(named.iconDefinitions.files, { fontCharacter: '\\c002', fontId: 'carbon-product-icons-a' });
+  });
+
+  it('gives the ids of the activity bar the icon of their default, as VS Code finds it in a theme alone', () => {
+    // Cool Islands Icons has explorer-view-icon; the other theme only files, which VS Code shows for it
+    const islands: ProductIconTheme = {
+      ...base,
+      iconDefinitions: { ...base.iconDefinitions, 'explorer-view-icon': { fontCharacter: '\\e003' }, 'search-view-icon': { fontCharacter: '\\e004' } },
+    };
+    const override = mixProductTheme(islands, [{ layer: { mode: 'override', theme: 'carbon-product-icons' }, theme: carbon }], []).theme;
+    assert.deepEqual(override.iconDefinitions['explorer-view-icon'], { fontCharacter: '\\c002', fontId: 'carbon-product-icons-a' });
+    // carbon has no search-large: the Islands icon stays
+    assert.deepEqual(override.iconDefinitions['search-view-icon'], { fontCharacter: '\\e004' });
+
+    // a fill layer does not take the ids the base shows
+    const fill = mixProductTheme(islands, [{ layer: { mode: 'fill', theme: 'carbon-product-icons' }, theme: carbon }], []).theme;
+    assert.deepEqual(fill.iconDefinitions['explorer-view-icon'], { fontCharacter: '\\e003' });
+    // nor an id whose default the base has: VS Code shows the base's files for it
+    const plain = mixProductTheme(base, [{ layer: { mode: 'fill', theme: 'x' }, theme: { ...carbon, iconDefinitions: { 'explorer-view-icon': { fontCharacter: '\\c009' } }, id: 'x' } }], []).theme;
+    assert.equal(plain.iconDefinitions['explorer-view-icon'], undefined);
+
+    // a name given for files gives the explorer too
+    const named = mixProductTheme(islands, [], [{ matches: (id) => id === 'files', theme: fluent }]).theme;
+    assert.deepEqual(named.iconDefinitions['explorer-view-icon'], { fontCharacter: '\\f003', fontId: 'fluent-icons-fluent' });
+    assert.equal(resolveProductIcon(islands.iconDefinitions, 'run-view-icon'), undefined);
+    assert.equal(resolveProductIcon(fluent.iconDefinitions, 'explorer-view-icon'), 'files');
   });
 
   describe('files', () => {
@@ -149,11 +175,12 @@ describe('product icon layers', () => {
       });
       assert.deepEqual(state.columns.map((column) => column.id), ['result', 'base', 'other']);
       const [result, islands, otherColumn] = state.columns;
-      assert.deepEqual(result.glyphs.files, { character: 'A', font: 'p-result-other-o' });
-      assert.equal(otherColumn.glyphs.files?.character, 'A');
-      assert.ok(islands.glyphs.files && islands.glyphs.files.font === 'p-base-cool-islands-icons');
+      // the activity bar is drawn with explorer-view-icon: a name given for files gives it too, a theme without it gives its files icon
+      assert.deepEqual(result.glyphs['explorer-view-icon'], { character: 'A', font: 'p-result-other-o' });
+      assert.equal(otherColumn.glyphs['explorer-view-icon']?.character, 'A');
+      assert.ok(islands.glyphs['explorer-view-icon']?.font === 'p-base-cool-islands-icons');
       // ids Cool Islands Icons does not map keep the VS Code icon
-      assert.equal(islands.glyphs.account !== undefined, true);
+      assert.equal(islands.glyphs['accounts-view-bar-icon'] !== undefined, true);
       const font = state.fonts.find((item) => item.key === 'p-result-other-o');
       assert.deepEqual(font?.sources, [{ format: 'woff', path: join(folder, 'dist', 'layers', 'product', 'other', 'o.woff') }]);
     });

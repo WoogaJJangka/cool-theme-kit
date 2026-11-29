@@ -39,6 +39,9 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
   애니메이션 아이콘이 따로 있어 이 문제가 없다. Pull(`repo-pull`)은 그대로 Update 화살표다.
 - 강조색이 보이는 때: VS Code 는 창 다시 로드, PyCharm 은 IDE 다시 시작(테마를 한 번만 읽는다). PyCharm 편집기 색은 구성표를
   바꾸지 않고 열린 편집기마다 바꾼다(구성표는 IDE 가 사용자 설정으로 저장해서), 그래서 사용자가 바꾼 선택·링크 색은 그대로 둔다.
+- 추적 안 된 파일(git `U`)의 색: JetBrains 는 빨강(`FILESTATUS_UNKNOWN`)이고 오류가 있는 파일은 이름에 물결 밑줄을 긋는다.
+  VS Code 탐색기는 밑줄을 못 그어서 오류 파일도 글자색(`list.errorForeground`, 같은 빨강)으로 칠한다 → 둘이 구별되지 않아
+  VS Code 는 추적 안 된 파일을 파일 상태의 보라(`FILESTATUS_MERGED`, 어두운 #cf84cf·밝은 #643cb8)로 칠한다(사용자 결정 2026-11-29).
 - 없는 아이콘을 가리키는 연결: VS Code 는 `filesAssociations` 등의 값이 번들 아이콘도 있는 SVG 도 아니면 빈 아이콘을 그리고,
   플러그인은 그 연결을 무시해 원래 아이콘을 둔다(잘못 쓴 설정을 빈칸으로 보여 줄 이유가 없다).
 

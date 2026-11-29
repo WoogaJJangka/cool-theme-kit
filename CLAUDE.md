@@ -148,6 +148,10 @@
     두 설정을 고치고, 미리보기는 `helpers/themePreview.ts`(`LayerReader` 재사용)로 각 테마 json 과 생성된 우리 json 에서
     이름별 아이콘을 찾는다. 설정 쓰기 → 테마 재생성 → `extension.ts` 의 `regenerateTheme` 가 `ThemeMixerPanel.refresh()`.
     화면 문구는 `en.json` 의 `themeMixer.*`(다른 언어는 영어로 대체됨).
+    층 목록은 **리소스 팩처럼**(2026-11-29 사용자 요청, `packList`): 우리 테마가 지울 수 없는 줄로 늘 있고, 그 위 = override, 아래 = fill,
+    위일수록 이긴다. 칸(파일·폴더, UI·문법, 제품 아이콘 "사용")은 켬/끔 체크, 줄은 끌거나 화살표로 옮기고 기본 줄을 넘으면 켜진 칸의 모드가 바뀐다
+    (손으로 쓴 섞인 모드는 넘기 전까지 그대로, 배지로 표시). 새 층은 맨 위(override). 다 끈 줄의 위치는 설정에 없어서 페이지 상태 `places` 에 둔다.
+    색·제품 아이콘 탭은 그 테마가 이 창에서 다시 쓰였으면 "창 다시 로드" 막대를 보인다(`reloadNotice.isReloadWaiting`: 알림은 얼마 뒤 알림 센터로 숨는다).
   - 다른 테마(아이콘·색·제품 아이콘)의 json 이 가리키는 파일(SVG·글꼴·`include`·`tokenColors`)은 `helpers/themePaths.resolveThemePath`
     로만 푼다: 그 테마를 기여한 확장 폴더(`extensionPath`, 설치된 테마 목록이 가짐) 밖이면 없는 파일처럼 건너뛴다(`docs/MAINTENANCE.md` 1장 규칙 2).
   - 쓰는 테마들의 지문(`layerThemes`, 확장 버전 + json 수정 시각)을 테마 json 에 저장해 바뀌면 다시 만든다
@@ -246,6 +250,9 @@
   섞기: `productIconThemeLayers`(fill/override/off)·`productIconByName`(id glob), 우선순위는 색·아이콘과 같다. 다른 테마 글꼴은
   `dist/layers/product/<테마>/` 로 복사하고 글리프마다 `fontId`(Islands 글꼴이 첫 번째라 fontId 없는 정의는 Islands). Cool Material Icons 도
   층으로 고를 수 있다(새 id `cool-material-product-icons`). 화살표 스타일(`arrowTheme`)은 Material 테마에만 적용. 섞기 화면 제품 아이콘 탭(`openThemeMixer` 에 'product' 인자).
+  액티비티 바는 `explorer-view-icon` 처럼 **기본값이 있는 id**(`registerIcon(id, Codicon.files)`)로 그려진다: VS Code 는 테마에 그 id 가 없으면
+  기본값의 아이콘을 쓰므로, 섞기도 `ICON_DEFAULTS`(`productIconLayers.ts`, VS Code 의 `registerIcon` 에서 읽음)로 같게 찾는다. 이게 없던 때는
+  Islands 에 있는 view id 가 그대로 남아 override 층을 골라도 액티비티 바만 Islands 였다(2026-11-29). 미리보기도 이 id 들로 보인다.
 - 아이콘 스타일(`iconStyle`, `src/icons/glass/glassIcons.ts` 순수 함수 — 확장 호스트에는 SVG 를 그릴 것이 없다): `IconThemeGenerator.filterSvg`
   에서 폴더 색 필터 **뒤**(색을 아이콘에서 읽는다), 단색·불투명도·채도 필터 **앞**(어떤 SVG 에도 듣는다)에 적용한다. 유리(`glassIcon`)와
   광택(`glossyIcon`)은 같은 `shadedIcon` 에 조명 값(`CLEAR`·`GLOSS`)만 다르게 준다(아래 "광택·유리 스타일"). 아래 타일 설명은

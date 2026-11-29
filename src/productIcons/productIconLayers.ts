@@ -19,6 +19,53 @@ const globPattern = (glob: string) =>
 /** A file name a font may take in the generated folder */
 const safeName = (text: string) => text.replaceAll(/[^\w.-]+/g, '_');
 
+/**
+ * The icons of VS Code with a default of their own (`registerIcon(id, Codicon.x)`), for the ids Cool Islands Icons has
+ * an icon for: VS Code draws the activity bar with these, and a theme without the id gets the icon of its default. So a
+ * theme mixed over Cool Islands Icons with only `files` gives the explorer its `files` icon too, as it would alone
+ * (Cool Material Icons gave every other icon but the activity bar stayed Islands, 2026-11-29). Read from the
+ * `registerIcon` calls of VS Code 1.148 (workbench.desktop.main.js).
+ */
+const ICON_DEFAULTS: Readonly<Record<string, string>> = {
+  'accounts-view-bar-icon': 'account',
+  'debug-console-view-icon': 'debug-console',
+  'explorer-view-icon': 'files',
+  'extensions-view-icon': 'extensions',
+  'markers-view-icon': 'warning',
+  'outline-view-icon': 'symbol-class',
+  'output-view-icon': 'output',
+  'run-view-icon': 'debug-alt',
+  'search-view-icon': 'search-large',
+  'settings-view-bar-icon': 'settings-gear',
+  'source-control-view-icon': 'source-control',
+  'terminal-view-icon': 'terminal',
+  'test-view-icon': 'beaker',
+  'timeline-view-icon': 'history',
+};
+
+/**
+ * The icon a theme gives an id as VS Code finds it: its own, else the one of the default of the id
+ * @returns the id of the theme's definition, or undefined when the theme has none
+ */
+const resolveProductIcon = (definitions: Record<string, unknown>, icon: string): string | undefined => {
+  let id: string | undefined = icon;
+  for (let depth = 0; id && depth < 4; depth++, id = ICON_DEFAULTS[id]) {
+    if (Object.hasOwn(definitions, id)) return id;
+  }
+  return undefined;
+};
+
+/** The ids a theme gives an icon to, each with the id of its definition: its own ids and the ids that default to them */
+const shownIcons = (theme: ProductIconTheme): Array<[icon: string, source: string]> => {
+  const own = Object.keys(theme.iconDefinitions).map((icon): [string, string] => [icon, icon]);
+  const derived = Object.keys(ICON_DEFAULTS).flatMap((icon): Array<[string, string]> => {
+    if (Object.hasOwn(theme.iconDefinitions, icon)) return [];
+    const source = resolveProductIcon(theme.iconDefinitions, icon);
+    return source ? [[icon, source]] : [];
+  });
+  return [...own, ...derived];
+};
+
 export type ProductLayerMode = 'fill' | 'off' | 'override';
 export type ProductIconLayer = string | { mode?: ProductLayerMode; theme: string };
 export type NormalizedProductLayer = { mode: ProductLayerMode; theme: string };
@@ -132,26 +179,31 @@ export const mixProductTheme = (
   const active = layers.filter(({ layer }) => layer.mode !== 'off');
   for (const { layer, theme } of active) {
     if (layer.mode !== 'fill') continue;
-    for (const icon of Object.keys(theme.iconDefinitions)) {
-      if (icon in iconDefinitions) continue;
-      const value = definition(theme, icon);
+    for (const [icon, source] of shownIcons(theme)) {
+      // an icon VS Code finds in the mix already (the base's own, or the one of its default) is not filled
+      if (resolveProductIcon(iconDefinitions, icon)) continue;
+      const value = definition(theme, source);
       if (value) iconDefinitions[icon] = value;
     }
   }
   for (const { layer, theme } of [...active].reverse()) {
     if (layer.mode !== 'override') continue;
-    for (const icon of Object.keys(theme.iconDefinitions)) {
-      const value = definition(theme, icon);
+    for (const [icon, source] of shownIcons(theme)) {
+      const value = definition(theme, source);
       if (value) iconDefinitions[icon] = value;
     }
   }
   for (const { matches, theme } of byName) {
-    for (const icon of Object.keys(theme.iconDefinitions)) {
-      if (!matches(icon)) continue;
-      const value = definition(theme, icon);
+    for (const [icon, source] of shownIcons(theme)) {
+      // a name given for `files` gives the explorer of the activity bar (`explorer-view-icon`) too
+      const fallback = ICON_DEFAULTS[icon];
+      if (!matches(icon) && !(fallback && matches(fallback))) continue;
+      const value = definition(theme, source);
       if (value) iconDefinitions[icon] = value;
     }
   }
 
   return { copies, theme: { fonts, iconDefinitions } };
 };
+
+export { ICON_DEFAULTS, resolveProductIcon };

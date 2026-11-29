@@ -116,7 +116,7 @@ export class ProductIconService {
     logger.info('Product icon theme written: Cool Islands Icons');
 
     if (workspace.getConfiguration('workbench').get<string>('productIconTheme') === ISLANDS_PRODUCT_THEME_ID) {
-      offerReload(i18next.t('productIcons.reload'));
+      offerReload(i18next.t('productIcons.reload'), 'product');
     }
     return true;
   }

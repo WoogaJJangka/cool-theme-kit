@@ -5,25 +5,28 @@
 import { dirname, resolve } from 'node:path';
 import { decodeFontCharacter } from 'src/helpers/themePreview';
 import { readProductTheme } from 'src/productIcons/ProductIconGenerator';
-import { findProductTheme, normalizeProductByName, normalizeProductLayers } from 'src/productIcons/productIconLayers';
+import { findProductTheme, normalizeProductByName, normalizeProductLayers, resolveProductIcon } from 'src/productIcons/productIconLayers';
 
 import type { PreviewFont } from 'src/helpers/themePreview';
 import type { ProductIconGenerator, ProductMix } from 'src/productIcons/ProductIconGenerator';
 import type { ProductIconTheme } from 'src/productIcons/productIconLayers';
 import type { InstalledProductTheme } from 'src/services/ProductIconService';
 
-/** Icons shown in the preview: the activity bar, the trees and editors, find, problems, debugging and source control */
+/**
+ * Icons shown in the preview: the activity bar and the panels by the ids VS Code draws them with (they default to
+ * `files`, `search-large`…, see ICON_DEFAULTS), the trees and editors, find, problems, debugging and source control
+ */
 const PREVIEW_ICONS = [
-  'files',
-  'search',
-  'source-control',
-  'debug-alt',
-  'extensions',
-  'beaker',
-  'account',
-  'settings-gear',
-  'terminal',
-  'output',
+  'explorer-view-icon',
+  'search-view-icon',
+  'source-control-view-icon',
+  'run-view-icon',
+  'extensions-view-icon',
+  'test-view-icon',
+  'accounts-view-bar-icon',
+  'settings-view-bar-icon',
+  'terminal-view-icon',
+  'output-view-icon',
   'bell',
   'chevron-right',
   'chevron-down',
@@ -67,7 +70,9 @@ type PreviewGlyph = { character: string; font: string } | null;
 const glyphs = ({ folder, id, theme }: Column, fonts: Map<string, PreviewFont>): Record<string, PreviewGlyph> =>
   Object.fromEntries(
     PREVIEW_ICONS.map((icon) => {
-      const definition = theme.iconDefinitions[icon];
+      // as VS Code finds it: the id's own icon, else the one of its default
+      const shown = resolveProductIcon(theme.iconDefinitions, icon);
+      const definition = shown === undefined ? undefined : theme.iconDefinitions[shown];
       const source = definition && (theme.fonts.find((font) => font.id === definition.fontId) ?? theme.fonts[0]);
       if (!definition || !source) return [icon, null];
       const key = `p-${id}-${source.id}`.replaceAll(/[^\w-]/g, '_');
