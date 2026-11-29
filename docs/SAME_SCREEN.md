@@ -51,9 +51,10 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
    `out/jetbrains-icons/`, 플러그인 `syncIcons` 가 가져감). 아이콘 색과 Material Icon Theme 층도 위 표로 옮겼다. `folderTheme`·
    `hideFileIcons` 도 같고, 플러그인 설정 화면의 "Import from VS Code" 가 VS Code `settings.json` 의 `a-file-icon-vscode.*` 를 한 번에
    가져온다. 2026-11-29 부터 `activeIconPacks` 도 같고(위 표), "이 파일 따라가기" 를 켜면 그 `settings.json` 이 바뀔 때마다
-   플러그인이 따라간다(프로젝트를 열 때, IDE 로 돌아올 때, 2초마다 파일의 시각·크기를 본다). 남은 것은 층의 세부(`iconThemeByName`,
-   override 모드, 다른 테마), 연결로 생긴 역할 표시 아이콘 중 `dist/` 에 없는 것(VS Code 는 테마를 만들 때 그리고, 플러그인은 표시
-   없이 준다), 작업 영역 설정(VS Code 는 폴더의 `.vscode/settings.json` 이 사용자 설정을 덮고, 플러그인은 고른 파일 하나만 따른다).
+   플러그인이 따라간다(프로젝트를 열 때, IDE 로 돌아올 때, 2초마다 파일의 시각·크기를 본다). Cool Theme Kit 명령이 아이콘 설정을
+   쓰는 작업 영역 설정(열린 폴더의 `.vscode/settings.json`)도 VS Code 처럼 그 프로젝트에서는 위에 놓인다(객체는 키별로 합침, 강조색은
+   IDE 에 테마가 하나라 사용자 설정 것만). 남은 것은 층의 세부(`iconThemeByName`, override 모드, 다른 테마), 연결로 생긴 역할 표시
+   아이콘 중 `dist/` 에 없는 것(VS Code 는 테마를 만들 때 그리고, 플러그인은 표시 없이 준다), 여러 폴더 작업 영역(`.code-workspace`).
 2. **한글 대체 글꼴**: VS Code 는 고르면 `JetBrains Mono` 다음에 `D2Coding` 등을 쓰고, PyCharm 은 사용자가
    Settings > Editor > Font > Fallback font 에서 직접 정한다.
 
