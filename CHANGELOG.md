@@ -2,8 +2,19 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
-#### Unreleased
+#### 1.10.0 (2026-12-03)
 
+- feat: **Mix Themes lists the layers like resource packs** (Icons, Colors and Product icons tabs). The theme of
+  this extension is a fixed row: the layers above it override, the layers below it fill, and the higher a layer, the
+  stronger. Each part (files and folders, workbench and syntax, product icons) is a checkbox. Move a row with the
+  arrows or by dragging it; a row that crosses the base switches the mode of its parts. New layers go on top.
+- feat: the Colors and Product icons tabs show a "Reload window" bar while a rewritten theme waits for a reload: the
+  notification moves to the notification center after a while and is easy to miss.
+- fix: a product icon theme mixed over Cool Islands Icons now reaches the activity bar. VS Code draws it with ids such
+  as `explorer-view-icon`, which fall back to `files`, and Cool Islands Icons gives those ids its own icons: a layer
+  with only `files` (Cool Material Icons) changed every icon but the activity bar.
+- fix: in Cool Islands, untracked files (git `U`) are the purple of the JetBrains file statuses instead of the red
+  they shared with files with errors in the explorer.
 - fix: with Material Icon Theme mixed in (the default), the `META-INF` folders (and `.META-INF`, `_META-INF`) showed
   the config folder of Material Icon Theme instead of their own icon. VS Code compares the names in lower case, and
   the layer added `meta-inf` next to `META-INF`. A layer now knows a name in any case: a `fill` layer leaves it alone,
