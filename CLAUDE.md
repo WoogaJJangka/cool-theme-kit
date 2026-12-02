@@ -257,6 +257,11 @@
   액티비티 바는 `explorer-view-icon` 처럼 **기본값이 있는 id**(`registerIcon(id, Codicon.files)`)로 그려진다: VS Code 는 테마에 그 id 가 없으면
   기본값의 아이콘을 쓰므로, 섞기도 `ICON_DEFAULTS`(`productIconLayers.ts`, VS Code 의 `registerIcon` 에서 읽음)로 같게 찾는다. 이게 없던 때는
   Islands 에 있는 view id 가 그대로 남아 override 층을 골라도 액티비티 바만 Islands 였다(2026-11-29). 미리보기도 이 id 들로 보인다.
+  **같이 보이는 쌍은 다르게 그린다**(포크 #108, `distinctIcons.ts` 의 `DISTINCT_ICONS` = `[기본, 변형]`, 코디콘도 다른 쌍만): Cool Material
+  Icons 는 원본에서 `preview` 를 `open-preview` 와 같은 그림으로 그려서, 같은 그림인 변형 정의를 json 에서 뺐다(`webfont.ts` 도
+  `withoutSharedVariants`. 그 글꼴은 2024-11 것이라 서브모듈 SVG 와 다르다: 같은 그림인지는 woff 글리프로 본다, 테스트의
+  `test/mocks/fontGlyphs.ts`). Islands 는 New UI 에 따로 없는 변형을 대응표에서 뺐다(코디콘). 섞기는 두 id 가 같은 글자면 변형을
+  아래 층(override 층 → Islands → fill 층)의 다른 그림으로, 없으면 지워서 코디콘으로(`keepPairsDistinct`, `productIconByName` 은 그대로).
 - 아이콘 스타일(`iconStyle`, `src/icons/glass/glassIcons.ts` 순수 함수 — 확장 호스트에는 SVG 를 그릴 것이 없다): `IconThemeGenerator.filterSvg`
   에서 폴더 색 필터 **뒤**(색을 아이콘에서 읽는다), 단색·불투명도·채도 필터 **앞**(어떤 SVG 에도 듣는다)에 적용한다. 유리(`glassIcon`)와
   광택(`glossyIcon`)은 같은 `shadedIcon` 에 조명 값(`CLEAR`·`GLOSS`)만 다르게 준다(아래 "광택·유리 스타일"). 아래 타일 설명은

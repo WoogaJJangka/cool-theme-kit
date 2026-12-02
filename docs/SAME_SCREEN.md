@@ -37,6 +37,9 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
 - 제품 아이콘 `sync`: VS Code 는 이 아이콘을 돌려서 진행 표시로 쓴다("Detecting Kernels", `$(sync~spin)`). JetBrains 의
   Update 화살표(`vcs/update`)를 돌리면 화살표가 빙빙 돌아서 새로고침 화살표(`general/refresh`)로 그린다. IDE 는 진행 표시용
   애니메이션 아이콘이 따로 있어 이 문제가 없다. Pull(`repo-pull`)은 그대로 Update 화살표다.
+- 제품 아이콘의 상태 변형(`bell-dot`·`folder-opened`·`save-all`·`pass-filled`): New UI 에 따로 그린 아이콘이 없어 VS Code 코디콘으로
+  둔다. 같은 아이콘을 쓰면 읽지 않은 알림 같은 상태가 안 보인다(포크 #108, `src/productIcons/distinctIcons.ts`). IDE 는 알림 점을
+  아이콘 위에 배지로 겹쳐 그려서 이 문제가 없다. 플러그인은 IDE 아이콘을 그대로 쓰므로 고칠 것이 없다.
 - 강조색이 보이는 때: VS Code 는 창 다시 로드, PyCharm 은 IDE 다시 시작(테마를 한 번만 읽는다). PyCharm 편집기 색은 구성표를
   바꾸지 않고 열린 편집기마다 바꾼다(구성표는 IDE 가 사용자 설정으로 저장해서), 그래서 사용자가 바꾼 선택·링크 색은 그대로 둔다.
 - 추적 안 된 파일(git `U`)의 색: JetBrains 는 빨강(`FILESTATUS_UNKNOWN`)이고 오류가 있는 파일은 이름에 물결 밑줄을 긋는다.

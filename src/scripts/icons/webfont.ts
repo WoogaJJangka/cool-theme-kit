@@ -1,6 +1,7 @@
 /* eslint-disable unicorn/prefer-top-level-await */
 import { writeJSONSync } from 'fs-extra';
 import { writeFileSync } from 'node:fs';
+import { withoutSharedVariants } from 'src/productIcons/distinctIcons';
 import { webfont } from 'webfont';
 
 const fontName = 'a-file-icon-vscode';
@@ -61,9 +62,13 @@ webfont({
           },
         ],
 
-        iconDefinitions: Object.fromEntries(icons.map((icon, index) => [icon.metadata?.name, {
-          fontCharacter: formatUnicode(START_CODEPOINT + index),
-        }])),
+        // a variant drawn like its base (`preview` like `open-preview`) is left to the codicon: fork issue #108
+        iconDefinitions: Object.fromEntries(
+          Object.entries(withoutSharedVariants(
+            Object.fromEntries(icons.map((icon, index): [string, { contents: string; index: number }] => [icon.metadata?.name ?? '', { contents: icon.contents, index }])),
+            (base, variant) => base.contents === variant.contents,
+          )).map(([name, { index }]) => [name, { fontCharacter: formatUnicode(START_CODEPOINT + index) }]),
+        ),
 
       },
       { spaces: 2 },

@@ -10,6 +10,13 @@ All notable changes to this project will be documented in this file. Dates are d
   and an `override` layer or `iconThemeByName` replaces its icon instead of adding the name a second time. Language
   ids are case-sensitive and stay compared as they are (`testOutput` of Material Icon Theme no longer becomes a
   `testoutput` that no language has).
+- fix: product icons that VS Code shows side by side or as two states no longer share one picture (#108). Cool Material
+  Icons drew "Open Preview to the Side" and "Open as Preview" in the Markdown title bar the same, and 11 more pairs
+  (`pass`/`pass-filled`, `filter`/`filter-filled`, `pinned`/`pinned-dirty`…). The variant of such a pair now gets the
+  VS Code icon. Cool Islands Icons drew the bell with unread notifications (`bell-dot`) like the plain bell, and so
+  `folder-opened`, `save-all` and `pass-filled`; the New UI has no icon of their own, so they get the VS Code icon too.
+  When you mix product icon themes and the winning one draws such a pair with one character, the variant takes the
+  icon of the next layer down.
 
 #### 1.9.0 (2026-11-29)
 

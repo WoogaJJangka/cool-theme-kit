@@ -7330,9 +7330,6 @@
     "bracket-dot": {
       "fontCharacter": "\\f386"
     },
-    "bracket-error": {
-      "fontCharacter": "\\f387"
-    },
     "breadcrumb-separator": {
       "fontCharacter": "\\f388"
     },
@@ -7477,9 +7474,6 @@
     "compass": {
       "fontCharacter": "\\f3b7"
     },
-    "compass-active": {
-      "fontCharacter": "\\f3b8"
-    },
     "compass-dot": {
       "fontCharacter": "\\f3b9"
     },
@@ -7599,9 +7593,6 @@
     },
     "debug-stackframe-active": {
       "fontCharacter": "\\f3e0"
-    },
-    "debug-stackframe-focused": {
-      "fontCharacter": "\\f3e1"
     },
     "debug-start": {
       "fontCharacter": "\\f3e2"
@@ -7746,9 +7737,6 @@
     },
     "filter": {
       "fontCharacter": "\\f411"
-    },
-    "filter-filled": {
-      "fontCharacter": "\\f412"
     },
     "flame": {
       "fontCharacter": "\\f413"
@@ -7927,20 +7915,11 @@
     "layers": {
       "fontCharacter": "\\f44d"
     },
-    "layers-active": {
-      "fontCharacter": "\\f44e"
-    },
     "layers-dot": {
       "fontCharacter": "\\f44f"
     },
     "layout": {
       "fontCharacter": "\\f450"
-    },
-    "layout-activitybar-left": {
-      "fontCharacter": "\\f451"
-    },
-    "layout-activitybar-right": {
-      "fontCharacter": "\\f452"
     },
     "layout-centered": {
       "fontCharacter": "\\f453"
@@ -8155,9 +8134,6 @@
     "pass": {
       "fontCharacter": "\\f499"
     },
-    "pass-filled": {
-      "fontCharacter": "\\f49a"
-    },
     "pencil": {
       "fontCharacter": "\\f49b"
     },
@@ -8185,9 +8161,6 @@
     "pinned": {
       "fontCharacter": "\\f4a3"
     },
-    "pinned-dirty": {
-      "fontCharacter": "\\f4a4"
-    },
     "play": {
       "fontCharacter": "\\f4a5"
     },
@@ -8205,9 +8178,6 @@
     },
     "preserve-case": {
       "fontCharacter": "\\f4aa"
-    },
-    "preview": {
-      "fontCharacter": "\\f4ab"
     },
     "primitive-dot": {
       "fontCharacter": "\\f4ac"
@@ -8307,9 +8277,6 @@
     },
     "report": {
       "fontCharacter": "\\f4cc"
-    },
-    "request-changes": {
-      "fontCharacter": "\\f4cd"
     },
     "rocket": {
       "fontCharacter": "\\f4ce"
@@ -8658,9 +8625,6 @@
     },
     "verified": {
       "fontCharacter": "\\f541"
-    },
-    "verified-filled": {
-      "fontCharacter": "\\f542"
     },
     "versions": {
       "fontCharacter": "\\f543"

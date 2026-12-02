@@ -94,9 +94,6 @@
     "bell": {
       "fontCharacter": "\\e06e"
     },
-    "bell-dot": {
-      "fontCharacter": "\\e06e"
-    },
     "book": {
       "fontCharacter": "\\e06b"
     },
@@ -119,9 +116,6 @@
       "fontCharacter": "\\e013"
     },
     "folder": {
-      "fontCharacter": "\\e04c"
-    },
-    "folder-opened": {
       "fontCharacter": "\\e04c"
     },
     "root-folder": {
@@ -191,9 +185,6 @@
       "fontCharacter": "\\e019"
     },
     "save": {
-      "fontCharacter": "\\e033"
-    },
-    "save-all": {
       "fontCharacter": "\\e033"
     },
     "pin": {
@@ -326,9 +317,6 @@
       "fontCharacter": "\\e001"
     },
     "pass": {
-      "fontCharacter": "\\e065"
-    },
-    "pass-filled": {
       "fontCharacter": "\\e065"
     },
     "play": {

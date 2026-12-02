@@ -2,9 +2,11 @@ import { strict as assert } from 'node:assert';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MATERIAL_PRODUCT_THEME_ID } from 'src/helpers/constants';
 import { ThemeLayerGenerator } from 'src/icons/generators/ThemeLayerGenerator';
 import { productMixerState } from 'src/panels/productMixerState';
-import { ISLANDS_FONT_FILE, ISLANDS_PRODUCT_DIST_FILE, ISLANDS_PRODUCT_FILE } from 'src/productIcons/islandsProductTheme';
+import { DISTINCT_ICONS, withoutSharedVariants } from 'src/productIcons/distinctIcons';
+import { ISLANDS_FONT_FILE, ISLANDS_FONT_ID, ISLANDS_PRODUCT_DIST_FILE, ISLANDS_PRODUCT_FILE } from 'src/productIcons/islandsProductTheme';
 import { JETBRAINS_ICONS } from 'src/productIcons/jetbrainsMap';
 import { ProductIconGenerator, readProductTheme } from 'src/productIcons/ProductIconGenerator';
 import {
@@ -15,6 +17,8 @@ import {
   serializeProductLayers,
   usedProductThemeIds,
 } from 'src/productIcons/productIconLayers';
+
+import { codePoint, readGlyphs } from '../mocks/fontGlyphs';
 
 import type { ProductIconTheme, ReadProductTheme } from 'src/productIcons/productIconLayers';
 
@@ -98,6 +102,77 @@ describe('product icon layers', () => {
     assert.deepEqual(named.iconDefinitions['explorer-view-icon'], { fontCharacter: '\\f003', fontId: 'fluent-icons-fluent' });
     assert.equal(resolveProductIcon(islands.iconDefinitions, 'run-view-icon'), undefined);
     assert.equal(resolveProductIcon(fluent.iconDefinitions, 'explorer-view-icon'), 'files');
+  });
+
+  describe('pairs that must look different (fork issue #108)', () => {
+    const one = { fontCharacter: '\\f100' };
+    // draws Open Preview to the Side and Open as Preview with one character, as Cool Material Icons did
+    const same: ReadProductTheme = { ...fluent, iconDefinitions: { 'open-preview': one, preview: one, bell: one, 'bell-dot': one } };
+    const islands: ProductIconTheme = { ...base, iconDefinitions: { 'open-preview': { fontCharacter: '\\e010' }, preview: { fontCharacter: '\\e011' } } };
+
+    it('gives the variant the icon of a lower layer, else the codicon', () => {
+      const { theme } = mixProductTheme(islands, [{ layer: { mode: 'override', theme: 'fluent-icons' }, theme: same }], []);
+      assert.deepEqual(theme.iconDefinitions['open-preview'], { fontCharacter: '\\f100', fontId: 'fluent-icons-fluent' });
+      assert.deepEqual(theme.iconDefinitions.preview, { fontCharacter: '\\e011' });
+      // Cool Islands Icons draws no bell-dot: VS Code draws its codicon
+      assert.deepEqual(theme.iconDefinitions.bell, { fontCharacter: '\\f100', fontId: 'fluent-icons-fluent' });
+      assert.equal(theme.iconDefinitions['bell-dot'], undefined);
+
+      // a fill layer below Cool Islands Icons draws the bell with a dot
+      const dots: ReadProductTheme = { ...carbon, iconDefinitions: { 'bell-dot': { fontCharacter: '\\c010' } } };
+      const filled = mixProductTheme(islands, [
+        { layer: { mode: 'override', theme: 'fluent-icons' }, theme: same },
+        { layer: { mode: 'fill', theme: 'carbon-product-icons' }, theme: dots },
+      ], []).theme;
+      assert.deepEqual(filled.iconDefinitions['bell-dot'], { fontCharacter: '\\c010', fontId: 'carbon-product-icons-a' });
+    });
+
+    it('keeps a name the user gave', () => {
+      const { theme } = mixProductTheme(islands, [], [{ matches: (id) => id === 'preview' || id === 'open-preview', theme: same }]);
+      assert.deepEqual(theme.iconDefinitions.preview, theme.iconDefinitions['open-preview']);
+    });
+
+    it('leaves out the variants a theme draws like their base', () => {
+      const definitions = { 'open-preview': 'a', preview: 'a', bell: 'b', 'bell-dot': 'c', files: 'a' };
+      assert.deepEqual(withoutSharedVariants(definitions, (one, other) => one === other), { 'open-preview': 'a', bell: 'b', 'bell-dot': 'c', files: 'a' });
+    });
+
+    // the glyph outlines of the fonts we ship: two code points of Cool Material Icons drew one picture
+    const glyphs = (theme: ProductIconTheme, fonts: Record<string, string>) => {
+      const readers = new Map(Object.entries(fonts).map(([id, path]) => [id, readGlyphs(path)]));
+      return (icon: string) => {
+        const value = theme.iconDefinitions[icon];
+        const font = value?.fontId ?? theme.fonts[0].id;
+        return value && `${font}:${readers.get(font)?.(codePoint(value.fontCharacter))}`;
+      };
+    };
+    const assertDistinct = (glyph: (icon: string) => string | undefined, name: string) => {
+      for (const [icon, variant] of DISTINCT_ICONS) {
+        const shown = glyph(icon);
+        if (shown !== undefined) assert.notEqual(glyph(variant), shown, `${name}: ${icon} / ${variant}`);
+      }
+    };
+    const islandsTheme = JSON.parse(readFileSync(join(root, 'productIcons', ISLANDS_PRODUCT_FILE), 'utf8')) as ProductIconTheme;
+    const material = readProductTheme({
+      extensionPath: root,
+      id: MATERIAL_PRODUCT_THEME_ID,
+      path: join(root, 'productIcons', 'a-file-icon-vscode-product-icon-theme.json'),
+    });
+
+    it('draws each pair with two glyphs in Cool Islands Icons and Cool Material Icons', () => {
+      assertDistinct(glyphs(islandsTheme, { [ISLANDS_FONT_ID]: join(root, 'productIcons', ISLANDS_FONT_FILE) }), 'Cool Islands Icons');
+      assertDistinct(glyphs(material, { [material.fonts[0].id]: material.fonts[0].src[0].path }), 'Cool Material Icons');
+      // the sample of the issue: the variant left to the codicon
+      assert.ok(material.iconDefinitions['open-preview'] && !material.iconDefinitions.preview);
+    });
+
+    it('draws each pair with two glyphs when Cool Material Icons is mixed over Cool Islands Icons', () => {
+      const islandsBase: ProductIconTheme = { ...islandsTheme, fonts: [{ ...islandsTheme.fonts[0], src: [{ format: 'woff', path: join(root, 'productIcons', ISLANDS_FONT_FILE) }] }] };
+      const { copies, theme } = mixProductTheme(islandsBase, [{ layer: { mode: 'override', theme: MATERIAL_PRODUCT_THEME_ID }, theme: material }], []);
+      const fonts = Object.fromEntries(theme.fonts.map((font) => [font.id, copies.find((copy) => `./${copy.to}` === font.src[0].path)?.from ?? font.src[0].path]));
+      assertDistinct(glyphs(theme, fonts), 'mixed');
+      assert.equal(theme.iconDefinitions.preview.fontId, undefined, 'Open as Preview keeps the New UI icon');
+    });
   });
 
   describe('files', () => {

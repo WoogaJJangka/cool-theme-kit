@@ -4,7 +4,9 @@
  * 2.0). Hand kept: change it and run `bun run build:product-icons`. A path without a folder of its own is under
  * `platform/icons/src/expui/`; the icons of a plugin give their whole path. The ids are the codicon names VS Code uses
  * (`files`, `search`…) and a few view ids (`explorer-view-icon`…) where the IDE has its own tool window icon.
- * Ids left out keep the VS Code codicon.
+ * Ids left out keep the VS Code codicon. So do the variants the New UI has no icon of its own for (`bell-dot`,
+ * `folder-opened`, `save-all`, `pass-filled`): one glyph for both would hide the state (fork issue #108,
+ * distinctIcons.ts).
  */
 const TERMINAL = 'plugins/terminal/resources/icons/expui/toolwindow/terminal';
 
@@ -39,7 +41,6 @@ export const JETBRAINS_ICONS: Record<string, string> = {
   'debug-console': 'debugger/promptInput',
   'debug-console-view-icon': 'debugger/promptInput',
   bell: 'toolwindows/notifications',
-  'bell-dot': 'toolwindows/notifications',
   book: 'toolwindows/documentation',
   bookmark: 'bookmarks/bookmark',
 
@@ -50,7 +51,6 @@ export const JETBRAINS_ICONS: Record<string, string> = {
   'chevron-left': 'general/chevronLeft',
   'tree-item-expanded': 'general/chevronDown',
   folder: 'nodes/folder',
-  'folder-opened': 'nodes/folder',
   'root-folder': 'nodes/folder',
   file: 'fileTypes/text',
   'new-file': 'actions/addFile',
@@ -74,7 +74,6 @@ export const JETBRAINS_ICONS: Record<string, string> = {
   edit: 'general/edit',
   copy: 'general/copy',
   save: 'general/save',
-  'save-all': 'general/save',
   pin: 'general/pin',
   pinned: 'general/pinSelected',
   history: 'general/history',
@@ -123,7 +122,6 @@ export const JETBRAINS_ICONS: Record<string, string> = {
   info: 'status/infoOutline',
   check: 'actions/checked',
   pass: 'run/testPassed',
-  'pass-filled': 'run/testPassed',
 
   // Run and debug
   play: 'run/run',
