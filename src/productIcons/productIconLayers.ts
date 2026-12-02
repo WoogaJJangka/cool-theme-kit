@@ -11,6 +11,8 @@
 import { EARLIER_MATERIAL_PRODUCT_THEME_ID, MATERIAL_PRODUCT_THEME_ID } from 'src/helpers/constants';
 import { compareCodeUnits } from 'src/helpers/utils';
 
+import { DISTINCT_ICONS } from './distinctIcons';
+
 const MODES = new Set<unknown>(['fill', 'off', 'override']);
 
 const globPattern = (glob: string) =>
@@ -64,6 +66,34 @@ const shownIcons = (theme: ProductIconTheme): Array<[icon: string, source: strin
     return source ? [[icon, source]] : [];
   });
   return [...own, ...derived];
+};
+
+const sameDefinition = (one?: ProductIconDefinition, other?: ProductIconDefinition) =>
+  one !== undefined && other !== undefined && one.fontCharacter === other.fontCharacter && one.fontId === other.fontId;
+
+/**
+ * A pair that must look different (`open-preview`/`preview`, fork issue #108) the mix draws with one character: the
+ * variant takes the first different icon below (the layers in their order, Cool Islands Icons between them), else VS
+ * Code draws its codicon. A name of the user stays as it is.
+ * @param below the icon each theme gives an id, from the strongest to the weakest
+ */
+const keepPairsDistinct = (
+  iconDefinitions: Record<string, ProductIconDefinition>,
+  below: Array<(icon: string) => ProductIconDefinition | undefined>,
+  named: (icon: string) => boolean,
+) => {
+  for (const [icon, variant] of DISTINCT_ICONS) {
+    const shown = iconDefinitions[icon];
+    if (!sameDefinition(shown, iconDefinitions[variant]) || named(variant)) continue;
+    let other: ProductIconDefinition | undefined;
+    for (const find of below) {
+      other = find(variant);
+      if (other && !sameDefinition(other, shown)) break;
+      other = undefined;
+    }
+    if (other) iconDefinitions[variant] = other;
+    else delete iconDefinitions[variant];
+  }
 };
 
 export type ProductLayerMode = 'fill' | 'off' | 'override';
@@ -202,6 +232,14 @@ export const mixProductTheme = (
       if (value) iconDefinitions[icon] = value;
     }
   }
+
+  const of = (mode: ProductLayerMode) =>
+    active.filter(({ layer }) => layer.mode === mode).map(({ theme }) => (icon: string) => definition(theme, icon));
+  keepPairsDistinct(
+    iconDefinitions,
+    [...of('override'), (icon) => base.iconDefinitions[icon], ...of('fill')],
+    (icon) => byName.some(({ matches }) => matches(icon)),
+  );
 
   return { copies, theme: { fonts, iconDefinitions } };
 };
