@@ -86,6 +86,8 @@
 | 포크의 폴더 아이콘 다시 만들기 (`assets/icons/folders`·`foldersOpen`, `folderBadges.ts` 를 고치면. 뒤에 `sync:metrics`) | `bun run sync:folders` |
 | 유리·광택·타일 스타일용 아이콘 측정값 다시 쓰기 (`assets/icons/metrics.json`, 아이콘 SVG 가 바뀌면) | `bun run sync:metrics` |
 | 전체 아이콘을 16px·32px 시트로 그려 눈으로 검토 (무너지는 글리프 찾기) | `bun run sheet:icons` (기본 유리, `-- --flat` 평면, `--glossy` 광택, `--tile` 타일, `--light`, `--only <이름,이름…>`, `--group files\|folders\|foldersOpen`. 그림은 `out/icon-sheets/<glass\|glossy\|tile\|flat>-<dark\|light>/`) |
+| 시각 회귀 검사: 네 스타일의 모든 아이콘을 그려 기준값(`test/visual/baseline/<스타일>.json`)과 비교 (30초, 빌드 필요 없음) | `bun run check:visual` (`-- --only glass,flat` 스타일 고름. 달라진 아이콘의 전·후 그림은 `out/visual/diff/<스타일>.png`) |
+| 아이콘 모양을 일부러 바꾼 뒤 기준값 다시 쓰기 (그림을 본 다음에) | `bun run check:visual -- --update` |
 | JetBrains 색 테마 동기화 (고정 커밋 / 최신) | `bun run sync:colors` / `bun run sync:colors -- --latest` |
 | 문법 색을 JetBrains 와 비교 (실제 VS Code 문법으로 `test/colors` 샘플을 토큰으로 나눔, `.vscode-test` 에 받음) | `bun run check:colors` (`-- --report` 토큰마다 scope·색·규칙, 색 없는 scope) |
 | 같은 비교를 VS Code 내장 TypeScript 서버의 의미 토큰까지 얹어서 (TS·JS 샘플, 실제 VS Code 를 띄움, Linux 는 `xvfb-run -a`) | `bun run check:semantic` (`-- --report` 의미 토큰마다 종류·수식어·스타일) |
@@ -403,6 +405,21 @@
   계산한 버전은 같은 종류로 다음 빈 번호까지 건너뛰고(1.0.0 의 minor = 1.4.0), 직접 준 버전이면 멈춘다.
 - 테스트: `test/run-unit.js` 가 esbuild 로 묶으며 `vscode` 를 `test/mocks/vscode.ts` 로 바꿔 mocha 실행(jsdom·resvg 는 묶지 않는다.
   jsdom 타입은 `test/mocks/jsdom.d.ts` 의 쓰는 부분만: `@types/jsdom` 은 parse5 타입이 이 tsconfig 의 모듈 해석으로 안 풀려 `tsc --noEmit` 오류가 는다).
+- 시각 회귀 검사(`bun run check:visual`, `src/scripts/icons/checkVisual.ts` + 순수 함수 `visualBaseline.ts`, 2026-12-03): 실제 생성기
+  (`IconThemeGenerator`)로 네 스타일(`VISUAL_VARIANTS`: 유리 = 기본 설정, 광택, 타일, 평면)의 아이콘 2,612개씩을 만들고, resvg 로 32px 에 그린
+  픽셀의 해시(sha256 앞 12자)를 `test/visual/baseline/<스타일>.json`(아이콘마다 한 줄, 이름 순)과 비교한다. **그림은 git 에 넣지 않는다**
+  (바이너리 = LFS, 2,612 × 4 장): 모양이 바뀐 아이콘은 PR 의 diff 에서 한 줄이고, 눈으로 볼 그림은 `out/visual/diff/<스타일>.png`
+  (전·후, 32px 와 두 배, 어두운·밝은 배경). "전" 그림은 이 PC 에서 전에 그린 것(`out/visual/cache/<해시>.png`)이라 CI 의 그림에는 "후"만 있다
+  (`sync-upstream.yml` 만 갱신 전에 `--cache` 로 한 번 그려 둔다). 다르거나 새로 생겼거나 없어진 아이콘이 있으면 실패하고, 렌더러가 읽지 못하는
+  아이콘은 `--update` 로도 넘어가지 않는다(VS Code 에서도 그림이 아니다). `build.yml` 이 Linux·Windows 에서 돌린다: 해시가 두 곳에서 같아야 한다.
+  - **아이콘 모양이 바뀌는 변경**(스타일 조명 값, 측정값, 필터 순서, 새 아이콘·역할 표시)을 하면 `check:visual` 로 달라진 것이 **의도한 것뿐인지**
+    그림을 보고 `-- --update` 한 뒤 기준값을 같은 PR 에 넣는다. 기준값 json 은 손으로 고치지 않는다(`visualBaseline.test.ts` 가 형식·빠진 아이콘을 본다).
+  - 해시는 렌더러에 달려 있다: `@resvg/resvg-js` 를 올리면 모양이 같아도 해시가 통째로 바뀔 수 있다 → 그 PR 에서 그림을 보고 `--update`.
+    글꼴은 읽지 않는다(`loadSystemFonts: false`, PC 마다 달라서): `<text>` 로 그린 아이콘은 글자 없이 비교된다.
+  - 보지 않는 것: VS Code 가 실제로 그린 화면(렌더러가 Chromium 이 아니다), 색 테마, 제품 아이콘 글꼴, 섞기 화면의 배치·CSS,
+    스타일 말고 다른 설정(색·불투명도·채도·단색·폴더 색·아이콘 팩)의 조합. 이것들은 `screenshots`·`sheet:icons`·스모크로 본다.
+  - 첫 실행에서 찾은 것: 플러그인의 `encore.svg` 에 `xmlns` 가 없어 평면 스타일(원본 그대로 씀)에서 `encore.app` 의 아이콘이 안 보였다.
+    `IconThemeGenerator.filterSvg` 가 맨 먼저 `helpers/svgNamespace.withSvgNamespace` 로 루트에 네임스페이스를 넣는다(사용자·다른 테마의 SVG 도).
 - SonarQube Cloud(`WoogaJJangka_a-file-icon-vscode`)는 2026-11-21 부터 **CI 분석**(`sonar.yml`, secret `SONAR_TOKEN`, 커버리지 포함,
   게이트 실패 = 검사 실패)으로 돈다. Automatic Analysis 는 꺼 둔다(켜면 CI 스캔이 실패). 이전의 Automatic Analysis 는 실패 표시 없이
   사흘 멈춰 있었다. 설정은 `.sonarcloud.properties`(CI 가 `sonar-project.properties` 로 복사). 생성 파일·서브모듈·데이터 표는 거기서 뺀다.

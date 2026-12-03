@@ -12,6 +12,7 @@ Cool Theme Kit 을 고칠 때 지키는 규칙과, 그 규칙을 지키는지 �
 | 보안 | 코드·워크플로 정적 분석 | `security.yml` CodeQL (`javascript-typescript`, `actions`) | PR·main·매주 화 | Code scanning 경고(PR 검사에 표시) |
 | 보안·품질 | 버그·취약점·Hotspot·중복·커버리지 | SonarQube Cloud CI 분석 `sonar.yml` | PR·main | 품질 게이트 실패 |
 | 회귀 | lint·빌드·아이콘 점검·단위 테스트 | `build.yml` | 모든 push·PR | 하나라도 실패 |
+| 회귀 | 아이콘 모양: 네 스타일의 모든 아이콘을 그린 픽셀 | `build.yml` → `bun run check:visual` (Linux·Windows) | 모든 push·PR | 기준값(`test/visual/baseline`)과 다른·새·없어진 아이콘, 렌더러가 읽지 못하는 아이콘 |
 | 라이선스 | 번들 패키지의 라이선스 전문 | `build.yml` → `bun run check:notices` | 모든 push·PR | `THIRD-PARTY-NOTICES.md` 의 생성 부분이 번들 패키지와 다름 |
 | 호환 | 실제 VS Code 1.95.0·stable, Linux·Windows | `smoke.yml` | PR·main·매주 수 | 활성화·명령·재생성 실패, 출력 채널에 `ERROR` |
 | 호환 | 다른 테마 확장과 함께 섞기 (Linux·Windows) | `smoke.yml` (`--with-extensions`) | PR·main·매주 수 | 섞은 결과가 테마 파일에 없음, `ERROR`, 섞는 동안 확장 호스트가 1.5초 넘게 막힘 |
@@ -26,6 +27,7 @@ Cool Theme Kit 을 고칠 때 지키는 규칙과, 그 규칙을 지키는지 �
 | 배포 의존성 감사 | `bun run audit:shipped` |
 | 번들 패키지 라이선스 확인 / 다시 쓰기 | `bun run check:notices` / `bun run sync:notices` |
 | 크기 예산 (VSIX 를 만든 뒤) | `bun run check:size <경로>.vsix` |
+| 아이콘 모양 (시각 회귀) / 일부러 바꾼 뒤 기준값 다시 쓰기 | `bun run check:visual` / `bun run check:visual -- --update` (전·후 그림 `out/visual/diff/`) |
 | 단위 테스트 + 커버리지(`coverage/lcov.info`) | `bun run test:coverage` |
 | 스모크 (빌드 필요) | `bun run test:smoke -- 1.95.0` / `bun run test:smoke -- stable --with-extensions` |
 
@@ -282,7 +284,7 @@ Cool Theme Kit 을 고칠 때 지키는 규칙과, 그 규칙을 지키는지 �
 | 주기 | 할 일 |
 |---|---|
 | 모든 PR | PR 템플릿의 확인 목록, 모든 검사 통과 |
-| 매주 (자동) | 월 `sync-upstream.yml`, 월 Dependabot(Actions), 화 `security.yml`, 수 `smoke.yml` — 실패하면 그 주에 본다. `sync-upstream` PR 에 새 아이콘이 있으면 `bun run sheet:icons` 로 유리 스타일(기본), `-- --tile` 로 타일 스타일 모습을 보고(`out/icon-sheets/`), 타일에서 글리프가 어색한 이름을 `src/scripts/icons/iconMetrics.ts` 의 `PLAIN`·`ONE_COLOR` 에 넣는다 |
+| 매주 (자동) | 월 `sync-upstream.yml`, 월 Dependabot(Actions), 화 `security.yml`, 수 `smoke.yml` — 실패하면 그 주에 본다. `sync-upstream` PR 의 `test/visual/baseline/*.json` 에서 바뀐 줄이 모양이 바뀌었거나 새로 생긴 아이콘이다: 그 실행의 `visual-diff` artifact(스타일마다 전·후 그림)를 보고, 더 보려면 `bun run sheet:icons` 로 유리 스타일(기본), `-- --tile` 로 타일 스타일 모습을 보고(`out/icon-sheets/`), 타일에서 글리프가 어색한 이름을 `src/scripts/icons/iconMetrics.ts` 의 `PLAIN`·`ONE_COLOR` 에 넣는다 |
 | 매월 | Dependabot bun 묶음 PR 처리, `audit:shipped` summary 의 빌드 도구 advisory 수 확인, Sonar 이슈·Hotspot 정리 |
 | 릴리스 전 | main 의 smoke(1.95.0·stable·다른 확장) 통과, 격리 프로필에서 VSIX 확인(한국어 글꼴 포함), 크기 예산 표 확인 |
 | 분기 | 엔진 하한 재검토, `COMPAT_EXTENSIONS` 갱신, 토큰 만료일 확인, 이 문서의 예산·점검 결과 갱신 |
