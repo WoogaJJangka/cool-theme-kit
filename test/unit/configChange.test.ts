@@ -261,6 +261,42 @@ describe('ConfigChangeDetector', () => {
 
       assert.deepEqual(findBrokenMappings(), []);
     });
+
+    it('leaves a name with the icon it had when the settings give it an icon that does not exist', async () => {
+      await applySettings({ opacity: 0.9 });
+      const before = readTheme();
+
+      await applySettings({
+        filesAssociations: { '*.foo': 'no-such-icon', '*.ts': 'no-such-icon', 'package.json': '../../../package', 'special.txt': 'docker' },
+        foldersAssociations: { claude: 'tools', src: 'no-such-icon' },
+        languagesAssociations: { mylang: 'rust', python: 'no-such-icon' },
+      });
+
+      const theme = readTheme();
+      assert.deepEqual(findBrokenMappings(), []);
+      assert.equal(theme.fileExtensions?.foo, undefined);
+      assert.equal(theme.fileExtensions?.ts, before.fileExtensions?.ts);
+      assert.equal(theme.fileNames?.['package.json'], before.fileNames?.['package.json']);
+      assert.equal(theme.folderNames?.src, before.folderNames?.src);
+      assert.equal(theme.languageIds?.python, before.languageIds?.python);
+      assert.equal(theme.iconDefinitions?.['no-such-icon'], undefined);
+      assert.equal(theme.iconDefinitions?.['folder-no-such-icon'], undefined);
+      // the names next to them are still given their icon
+      assert.equal(theme.fileNames?.['special.txt'], 'docker');
+      assert.equal(theme.folderNames?.claude, 'folder-tools');
+      assert.equal(theme.languageIds?.mylang, 'rust');
+    });
+
+    it('generates the theme from settings of the wrong type, as if they were not set', async () => {
+      await applySettings({ activeIconPacks: 5, filesAssociations: ['a'], folderTheme: 3, foldersAssociations: 'x', iconStyle: 'neon', opacity: -1 });
+
+      const theme = readTheme();
+      assert.deepEqual(findBrokenMappings(), []);
+      assert.equal(theme.fileNames?.['0'], undefined);
+      assert.ok(theme.folderNames?.src, 'the folders keep their icons');
+      // an opacity of -1 is an opacity of 0, not an attribute the icons are hidden by for another reason
+      assert.match(readIcon(theme, theme.file ?? ''), /<svg opacity="0"/);
+    });
   });
 
   describe('light theme variants', () => {

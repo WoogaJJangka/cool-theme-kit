@@ -204,8 +204,8 @@ export class FileJsonGenerator extends AbstractJsonGenerator {
 
     return Object.entries(fileAssociations)
       .filter(([key, value]) => key.length > 0 && typeof value === 'string' && value.length > 0)
-      // a custom SVG that does not exist would point to a missing file
-      .filter(([, value]) => !isCustomIconPath(value) || findCustomIcon(value))
+      // a custom SVG that does not exist, or a name no bundled icon has, would point to a missing file
+      .filter(([, value]) => (isCustomIconPath(value) ? findCustomIcon(value) : this.isKnownFileIcon(value)))
       .map(([key, value]) => {
         const pattern = normalizeName(key);
         const name = isCustomIconPath(value) ? getCustomIconName(value) : this.resolveFileIconName(value);

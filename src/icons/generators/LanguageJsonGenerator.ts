@@ -52,8 +52,8 @@ export class LanguageJsonGenerator extends AbstractJsonGenerator {
 
     return Object.entries(languagesAssociations)
       .filter(([key, value]) => key.trim().length > 0 && typeof value === 'string' && value.length > 0)
-      // a custom SVG that does not exist would point to a missing file
-      .filter(([, value]) => !isCustomIconPath(value) || findCustomIcon(value))
+      // a custom SVG that does not exist, or a name no bundled icon has, would point to a missing file
+      .filter(([, value]) => (isCustomIconPath(value) ? findCustomIcon(value) : this.isKnownFileIcon(value)))
       .map(([key, value]) => {
         const name = isCustomIconPath(value) ? getCustomIconName(value) : this.resolveFileIconName(value);
         // reuse the light/high contrast variants of the built-in icon, if any
