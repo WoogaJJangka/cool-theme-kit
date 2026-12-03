@@ -1,8 +1,10 @@
 /**
  * Visual check of the icons: generates the icons as the extension does, in each icon style, draws every one of them and
- * compares the hash of its pixels with the baseline in git (`test/visual/baseline/<style>.json`). An icon that looks
- * different, a new one or one that is gone fails the check, until the baseline is written again on purpose. An icon the
- * renderer cannot read at all always fails it: such a file is no image for VS Code either.
+ * compares its look (the hash of its pixels and a sketch of them, visualBaseline.ts) with the baseline in git
+ * (`test/visual/baseline/<style>.json`). An icon that looks different, a new one or one that is gone fails the check,
+ * until the baseline is written again on purpose. An icon whose pixels are a rounding of the renderer away from the
+ * baseline (another computer drew it) is the same icon. An icon the renderer cannot read at all always fails the check:
+ * such a file is no image for VS Code either.
  *
  * Usage: bun run check:visual [-- --update] [--only <styles, with commas>] [--cache]
  *   --update   write the baseline from what is drawn now (after looking at the sheets)
@@ -23,7 +25,20 @@ import { join } from 'node:path';
 import { compareCodeUnits } from 'src/helpers/utils';
 import { IconThemeGenerator } from 'src/icons/generators/IconThemeGenerator';
 
-import { compareBaselines, countChanges, emptyBaseline, iconNameOf, parseBaseline, serializeBaseline, VISUAL_GROUPS, VISUAL_VARIANTS } from './visualBaseline';
+import {
+  compareBaselines,
+  countChanges,
+  emptyBaseline,
+  hashOf,
+  iconNameOf,
+  lookOf,
+  parseBaseline,
+  serializeBaseline,
+  sketchOf,
+  updatedBaseline,
+  VISUAL_GROUPS,
+  VISUAL_VARIANTS,
+} from './visualBaseline';
 
 import type { Baseline, BaselineChanges, VisualGroup } from './visualBaseline';
 
@@ -45,16 +60,29 @@ const DRAWN = 200;
 const LABEL_FONT = 'C:/Windows/Fonts/segoeui.ttf';
 const SHEET_FONT = existsSync(LABEL_FONT) ? { defaultFontFamily: 'Segoe UI', fontFiles: [LABEL_FONT], loadSystemFonts: false } : { loadSystemFonts: true };
 
-type Drawn = { error?: string; hash: string; png: Buffer };
+type Drawn = { error?: string; hash: string; look: string; png: Buffer };
 
-/** The pixels of an icon as VS Code sizes it (its width), without fonts: the same on every computer */
+/**
+ * The pixels of an icon as VS Code sizes it (its width), without fonts (they differ on every computer). The pixels
+ * themselves are the same everywhere but for the rounding of the renderer: the look has a sketch for that
+ */
 const draw = (svg: string): Drawn => {
   try {
     const image = new Resvg(svg, { fitTo: { mode: 'width', value: SIZE }, font: { loadSystemFonts: false } }).render();
     const hash = createHash('sha256').update(`${image.width}x${image.height}:`).update(image.pixels).digest('hex').slice(0, 12);
-    return { hash, png: image.asPng() };
+    return { hash, look: lookOf(hash, sketchOf(image.pixels)), png: image.asPng() };
   } catch (error) {
-    return { error: String(error), hash: 'error', png: Buffer.alloc(0) };
+    return { error: String(error), hash: 'error', look: 'error', png: Buffer.alloc(0) };
+  }
+};
+
+/** The baseline of a style in git; none yet for a new style */
+const readBaseline = (file: string): Baseline => {
+  try {
+    return parseBaseline(readFileSync(file, 'utf8'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return emptyBaseline();
+    throw error;
   }
 };
 
@@ -71,8 +99,8 @@ const drawVariant = async (variant: (typeof VISUAL_VARIANTS)[number]) => {
   for (const group of VISUAL_GROUPS) {
     const folder = join(output, group);
     for (const file of readdirSync(folder).filter((item) => item.endsWith('.svg')).sort(compareCodeUnits)) {
-      const { error, hash, png } = draw(readFileSync(join(folder, file), 'utf8'));
-      hashes[group][iconNameOf(file)] = hash;
+      const { error, hash, look, png } = draw(readFileSync(join(folder, file), 'utf8'));
+      hashes[group][iconNameOf(file)] = look;
       images.set(hash, png);
       if (error) errors.push(`${group}/${iconNameOf(file)}: ${error}`);
     }
@@ -121,12 +149,13 @@ const drawSheet = (id: string, changes: BaselineChanges, expected: Baseline, act
   let body = `<rect width="${width}" height="${height}" fill="#2b2d30"/>`;
   for (const [index, { group, name }] of rows.entries()) {
     const top = index * ROW;
-    const before = cached(expected[group][name]);
-    const after = images.get(actual[group][name]);
+    const was = expected[group][name] === undefined ? undefined : hashOf(expected[group][name]);
+    const before = cached(was);
+    const after = images.get(hashOf(actual[group][name]));
     for (const [side, background] of BACKGROUNDS.entries()) {
       body += `<rect x="${side * PANEL}" y="${top + 1}" width="${PANEL - 2}" height="${ROW - 2}" fill="${background}"/>` + panel(side * PANEL, top, before, after);
     }
-    const note = expected[group][name] === undefined ? 'new' : `${expected[group][name]} → ${actual[group][name]}`;
+    const note = was === undefined ? 'new' : `${was} → ${hashOf(actual[group][name])}`;
     body += `<text x="${PANEL * BACKGROUNDS.length + 8}" y="${top + 32}" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#dfe1e5">${escapeXml(`${group}/${name}`.slice(0, 40))}</text>`;
     body += `<text x="${PANEL * BACKGROUNDS.length + 8}" y="${top + 50}" font-family="Segoe UI, Arial, sans-serif" font-size="10" fill="#9da0a8">${escapeXml(note)}</text>`;
   }
@@ -157,13 +186,17 @@ const check = async () => {
   let unreadable = 0;
   for (const variant of variants) {
     const file = join(BASELINES, `${variant.id}.json`);
-    const expected = existsSync(file) ? parseBaseline(readFileSync(file, 'utf8')) : emptyBaseline();
+    const expected = readBaseline(file);
     const { errors, hashes, images } = await drawVariant(variant);
     const changes = compareBaselines(expected, hashes);
     const count = countChanges(changes);
     const total = VISUAL_GROUPS.reduce((sum, group) => sum + Object.keys(hashes[group]).length, 0);
+    const rounded = VISUAL_GROUPS.reduce((sum, group) => sum + changes[group].rounded.length, 0);
 
-    console.log(`${variant.id}: ${total} icons, ${count === 0 ? 'all as in the baseline' : `${count} not as in the baseline`}`);
+    console.log(
+      `${variant.id}: ${total} icons, ${count === 0 ? 'all as in the baseline' : `${count} not as in the baseline`}` +
+        (rounded > 0 ? `; ${rounded} are rounded differently by this computer (the same icons, not counted)` : ''),
+    );
     for (const group of VISUAL_GROUPS) {
       list('look different', group, changes[group].changed);
       list('new', group, changes[group].added);
@@ -174,11 +207,13 @@ const check = async () => {
     if (count > 0) {
       const sheet = drawSheet(variant.id, changes, expected, hashes, images);
       if (sheet) console.log(`    before and after: ${sheet}`);
-      if (update && errors.length === 0) {
-        mkdirSync(BASELINES, { recursive: true });
-        writeFileSync(file, serializeBaseline(hashes));
-        console.log(`    baseline written: ${file}`);
-      }
+    }
+    // also when nothing looks different: the lines of a baseline without sketches are written again
+    const written = serializeBaseline(updatedBaseline(expected, hashes));
+    if (update && errors.length === 0 && written !== serializeBaseline(expected)) {
+      mkdirSync(BASELINES, { recursive: true });
+      writeFileSync(file, written);
+      console.log(`    baseline written: ${file}`);
     }
     remember(images);
     different += count;

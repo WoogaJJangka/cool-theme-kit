@@ -407,14 +407,18 @@
   jsdom 타입은 `test/mocks/jsdom.d.ts` 의 쓰는 부분만: `@types/jsdom` 은 parse5 타입이 이 tsconfig 의 모듈 해석으로 안 풀려 `tsc --noEmit` 오류가 는다).
 - 시각 회귀 검사(`bun run check:visual`, `src/scripts/icons/checkVisual.ts` + 순수 함수 `visualBaseline.ts`, 2026-12-03): 실제 생성기
   (`IconThemeGenerator`)로 네 스타일(`VISUAL_VARIANTS`: 유리 = 기본 설정, 광택, 타일, 평면)의 아이콘 2,612개씩을 만들고, resvg 로 32px 에 그린
-  픽셀의 해시(sha256 앞 12자)를 `test/visual/baseline/<스타일>.json`(아이콘마다 한 줄, 이름 순)과 비교한다. **그림은 git 에 넣지 않는다**
+  픽셀의 "모습"(해시 sha256 앞 12자 + 스케치 합 8개)을 `test/visual/baseline/<스타일>.json`(아이콘마다 한 줄, 이름 순)과 비교한다.
+  **해시만으로는 안 된다**: 렌더러의 반올림이 기계마다 달라서 Linux CI 는 유리 스타일 `nest*` 34개의 픽셀 하나를 1단계(255 중) 다르게 그렸다
+  (10,448개 중, 2026-12-03). 그래서 해시가 다르면 스케치(`sketchOf`: 보이는 값(알파를 곱한 색)을 위치마다 정해진 부호로 더한 합 8개)를 비교해
+  합마다 16단계(`SKETCH_TOLERANCE`) 안이면 같은 아이콘으로 본다(출력에 "rounded differently" 로 세기만 함, `--update` 도 그 줄은 그대로 둔다).
+  확인한 민감도: 유리 불투명도 0.75 → 0.74 는 2,611개, 가장자리 빛 0.28 → 0.27 은 2,369개가 잡힌다. **그림은 git 에 넣지 않는다**
   (바이너리 = LFS, 2,612 × 4 장): 모양이 바뀐 아이콘은 PR 의 diff 에서 한 줄이고, 눈으로 볼 그림은 `out/visual/diff/<스타일>.png`
   (전·후, 32px 와 두 배, 어두운·밝은 배경). "전" 그림은 이 PC 에서 전에 그린 것(`out/visual/cache/<해시>.png`)이라 CI 의 그림에는 "후"만 있다
   (`sync-upstream.yml` 만 갱신 전에 `--cache` 로 한 번 그려 둔다). 다르거나 새로 생겼거나 없어진 아이콘이 있으면 실패하고, 렌더러가 읽지 못하는
-  아이콘은 `--update` 로도 넘어가지 않는다(VS Code 에서도 그림이 아니다). `build.yml` 이 Linux·Windows 에서 돌린다: 해시가 두 곳에서 같아야 한다.
+  아이콘은 `--update` 로도 넘어가지 않는다(VS Code 에서도 그림이 아니다). `build.yml` 이 Linux·Windows 에서 돌린다(기준값은 어느 쪽에서 써도 된다).
   - **아이콘 모양이 바뀌는 변경**(스타일 조명 값, 측정값, 필터 순서, 새 아이콘·역할 표시)을 하면 `check:visual` 로 달라진 것이 **의도한 것뿐인지**
     그림을 보고 `-- --update` 한 뒤 기준값을 같은 PR 에 넣는다. 기준값 json 은 손으로 고치지 않는다(`visualBaseline.test.ts` 가 형식·빠진 아이콘을 본다).
-  - 해시는 렌더러에 달려 있다: `@resvg/resvg-js` 를 올리면 모양이 같아도 해시가 통째로 바뀔 수 있다 → 그 PR 에서 그림을 보고 `--update`.
+  - 모습은 렌더러에 달려 있다: `@resvg/resvg-js` 를 올리면 모양이 같아도 허용 오차를 넘게 바뀔 수 있다 → 그 PR 에서 그림을 보고 `--update`.
     글꼴은 읽지 않는다(`loadSystemFonts: false`, PC 마다 달라서): `<text>` 로 그린 아이콘은 글자 없이 비교된다.
   - 보지 않는 것: VS Code 가 실제로 그린 화면(렌더러가 Chromium 이 아니다), 색 테마, 제품 아이콘 글꼴, 섞기 화면의 배치·CSS,
     스타일 말고 다른 설정(색·불투명도·채도·단색·폴더 색·아이콘 팩)의 조합. 이것들은 `screenshots`·`sheet:icons`·스모크로 본다.

@@ -21,10 +21,11 @@ All notable changes to this project will be documented in this file. Dates are d
   setting of the one is known to the other. The script is counted in the coverage. Found on the way: the sample names
   and the accent field asked for no spell checking and did not get it.
 - test: a visual check of the icons (`bun run check:visual`, in the CI on Linux and Windows): the 2,612 icons of each
-  of the four icon styles are generated as the extension does, drawn, and the hash of their pixels is compared with a
-  baseline in git. An icon that looks different, is new or is gone fails the check until the baseline is written again
-  on purpose; the icons that changed are drawn before and after on a sheet. The weekly update of the plugin icons
-  writes the baseline and uploads the sheets with its pull request.
+  of the four icon styles are generated as the extension does, drawn, and their pixels are compared with a baseline in
+  git (a hash and a sketch of the pixels for each icon, no image: an icon another computer rounds differently, by one
+  step of one pixel, is still the same icon). An icon that looks different, is new or is gone fails the check until the
+  baseline is written again on purpose; the icons that changed are drawn before and after on a sheet. The weekly
+  update of the plugin icons writes the baseline and uploads the sheets with its pull request.
 
 #### 1.10.0 (2026-12-03)
 

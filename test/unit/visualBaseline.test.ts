@@ -8,9 +8,15 @@ import {
   compareBaselines,
   countChanges,
   emptyBaseline,
+  hashOf,
   iconNameOf,
+  lookOf,
   parseBaseline,
+  sameLook,
   serializeBaseline,
+  SKETCH_SIZE,
+  sketchOf,
+  updatedBaseline,
   VISUAL_GROUPS,
   VISUAL_VARIANTS,
 } from 'src/scripts/icons/visualBaseline';
@@ -41,12 +47,86 @@ describe('the baseline of the visual check', () => {
     const changes = compareBaselines(expected, actual);
 
     assert.deepEqual(changes, {
-      files: { added: ['d'], changed: ['b'], removed: ['c'] },
-      folders: { added: [], changed: [], removed: ['src'] },
-      foldersOpen: { added: ['src'], changed: [], removed: [] },
+      files: { added: ['d'], changed: ['b'], removed: ['c'], rounded: [] },
+      folders: { added: [], changed: [], removed: ['src'], rounded: [] },
+      foldersOpen: { added: ['src'], changed: [], removed: [], rounded: [] },
     });
     assert.equal(countChanges(changes), 5);
     assert.equal(countChanges(compareBaselines(expected, expected)), 0);
+  });
+
+  /** A 32 x 32 image: a red square, half transparent at its edge, on nothing */
+  const image = () => {
+    const rgba = new Uint8Array(32 * 32 * 4);
+    for (let y = 6; y < 26; y++) {
+      for (let x = 6; x < 26; x++) rgba.set([234, 40, 69, x === 6 || y === 6 ? 128 : 255], (y * 32 + x) * 4);
+    }
+    return rgba;
+  };
+  const changed = (change: (rgba: Uint8Array) => void) => {
+    const rgba = image();
+    change(rgba);
+    return rgba;
+  };
+  const look = (hash: string, rgba: Uint8Array) => lookOf(hash, sketchOf(rgba));
+  const at = (x: number, y: number) => (y * 32 + x) * 4;
+
+  it('takes an icon another computer rounded differently for the same icon (Linux and Windows: one step of one pixel)', () => {
+    const baseline = look('aaaaaaaaaaaa', image());
+
+    // what the Linux renderer did to `nest` in the glass style, then more of it
+    const onePixel = changed((rgba) => (rgba[at(14, 16) + 1] += 1));
+    const fewPixels = changed((rgba) => {
+      for (const x of [8, 12, 20]) for (const channel of [0, 1, 2, 3]) rgba[at(x, 9) + channel] -= 1;
+    });
+    // the color under a nearly transparent pixel is not seen
+    const unseen = changed((rgba) => rgba.set([0, 255, 0, 1], at(2, 2)));
+
+    for (const rounded of [onePixel, fewPixels, unseen]) assert.ok(sameLook(baseline, look('bbbbbbbbbbbb', rounded)));
+    assert.ok(sameLook(baseline, baseline));
+    assert.equal(sketchOf(image()).length, SKETCH_SIZE);
+    assert.equal(hashOf(baseline), 'aaaaaaaaaaaa');
+    assert.deepEqual(sketchOf(new Uint8Array(32 * 32 * 4)), Array.from({ length: SKETCH_SIZE }, () => 0));
+  });
+
+  it('still tells an icon that was drawn differently, however little', () => {
+    const baseline = look('aaaaaaaaaaaa', image());
+
+    const drawings = {
+      'a pixel is gone': changed((rgba) => rgba.set([0, 0, 0, 0], at(15, 15))),
+      'a pixel more': changed((rgba) => rgba.set([234, 40, 69, 255], at(3, 3))),
+      'one row lighter by 2 of 255': changed((rgba) => {
+        for (let x = 6; x < 26; x++) rgba[at(x, 10) + 1] += 2;
+      }),
+      'the whole icon a little more transparent': changed((rgba) => {
+        for (let pixel = 3; pixel < rgba.length; pixel += 4) rgba[pixel] = Math.round(rgba[pixel] * 0.99);
+      }),
+      'moved by a pixel': changed((rgba) => rgba.copyWithin(4, 0)),
+      'another color': changed((rgba) => {
+        for (let pixel = 0; pixel < rgba.length; pixel += 4) rgba[pixel + 2] = rgba[pixel + 3] === 0 ? 0 : 80;
+      }),
+    };
+
+    for (const [what, rgba] of Object.entries(drawings)) assert.ok(!sameLook(baseline, look('bbbbbbbbbbbb', rgba)), what);
+    // a hash alone (no sketch to compare): only the same hash is the same icon
+    assert.ok(!sameLook('aaaaaaaaaaaa', look('bbbbbbbbbbbb', image())));
+    assert.ok(sameLook('aaaaaaaaaaaa', look('aaaaaaaaaaaa', image())));
+    assert.ok(!sameLook('error', look('bbbbbbbbbbbb', image())));
+  });
+
+  it('does not count a rounded icon as a change, and keeps its line when the baseline is written', () => {
+    const before = look('aaaaaaaaaaaa', image());
+    const rounded = look('bbbbbbbbbbbb', changed((rgba) => (rgba[at(14, 16)] += 1)));
+    const redrawn = look('cccccccccccc', changed((rgba) => rgba.set([0, 0, 0, 0], at(15, 15))));
+    const expected = { ...emptyBaseline(), files: { gone: before, old: 'aaaaaaaaaaaa', redrawn: before, rounded: before, same: before } };
+    const actual = { ...emptyBaseline(), files: { new: before, old: before, redrawn, rounded, same: before } };
+
+    const changes = compareBaselines(expected, actual);
+
+    assert.deepEqual(changes.files, { added: ['new'], changed: ['redrawn'], removed: ['gone'], rounded: ['rounded'] });
+    assert.equal(countChanges(changes), 3);
+    // `old` had no sketch: its line is written again, with one
+    assert.deepEqual(updatedBaseline(expected, actual).files, { new: before, old: before, redrawn, rounded: before, same: before });
   });
 
   it('writes one icon a line, sorted, and reads it back', () => {
@@ -78,7 +158,8 @@ describe('the baseline of the visual check', () => {
       // the same icons in every style, each one drawn
       for (const group of VISUAL_GROUPS) {
         assert.deepEqual(Object.keys(baseline[group]), Object.keys(parseBaseline(readFileSync(join(BASELINES, 'glass.json'), 'utf8'))[group]), `${variant.id} ${group}`);
-        for (const [name, hash] of Object.entries(baseline[group])) assert.match(hash, /^[\da-f]{12}$/, `${variant.id} ${group}/${name}`);
+        // the hash of the pixels, then the eight sums of their sketch
+        for (const [name, look] of Object.entries(baseline[group])) assert.match(look, /^[\da-f]{12}( -?[\da-z]+){8}$/, `${variant.id} ${group}/${name}`);
       }
     }
   });
