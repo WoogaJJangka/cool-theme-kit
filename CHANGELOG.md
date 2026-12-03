@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file. Dates are d
 - fix: a name given an icon that does not exist (a typo in `filesAssociations`, `foldersAssociations` or
   `languagesAssociations`) keeps the icon it had, instead of showing no icon at all.
 - fix: "Restore Default Configuration" turned the update notice on; it is off by default.
+- test: the page of Mix Themes is tested: its script runs in a DOM (jsdom) where the tests click, type and drag like a
+  user and read the messages it sends, and the page is connected to its real panel to check that every text and
+  setting of the one is known to the other. The script is counted in the coverage. Found on the way: the sample names
+  and the accent field asked for no spell checking and did not get it.
 
 #### 1.10.0 (2026-12-03)
 

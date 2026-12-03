@@ -20,7 +20,7 @@ buildSync({
   bundle: true,
   entryPoints,
   // resvg (the measures of the icons, test/unit/glassIcons.test.ts) loads a native module: not something to bundle
-  external: ['mocha', '@resvg/resvg-js'],
+  external: ['mocha', '@resvg/resvg-js', 'jsdom'],
   format: 'cjs',
   logLevel: 'warning',
   outdir: outDir,

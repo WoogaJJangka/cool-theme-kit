@@ -21,7 +21,8 @@
   const h = (tag, props = {}, children = []) => {
     const element = document.createElement(tag);
     for (const [key, value] of Object.entries(props)) {
-      if (value === undefined || value === null || value === false) continue;
+      // `false` is a value like another (`spellcheck: false`): only a property left out is skipped
+      if (value === undefined || value === null) continue;
       if (key === 'className') element.className = value;
       else if (key === 'text') element.textContent = value;
       else if (key.startsWith('on')) element.addEventListener(key.slice(2).toLowerCase(), value);

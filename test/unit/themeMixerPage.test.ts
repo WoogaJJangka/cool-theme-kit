@@ -1,0 +1,988 @@
+import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { iconLayer, MixerPage, mixerState } from '../mocks/mixerPage';
+
+import type { MixerState } from '../mocks/mixerPage';
+
+/** The rows of the list of layers of a section, from the top: the layers and the base */
+const rows = (page: MixerPage, section: string) =>
+  page.all<HTMLTableRowElement>('table.packs tbody tr', page.section(section)).map((tr) => ({
+    badges: page.all('.badge', tr).map((badge) => badge.textContent),
+    base: tr.classList.contains('base'),
+    boxes: page.all<HTMLInputElement>('td.part input', tr),
+    name: (tr.querySelector('strong') ?? tr.querySelector('td span:nth-child(2)'))?.textContent ?? '',
+    place: tr.className,
+    tr,
+  }));
+
+/** The names of the rows from the top, the base as `*` */
+const order = (page: MixerPage, section: string) => rows(page, section).map((row) => (row.base ? '*' : row.name));
+
+const row = (page: MixerPage, section: string, name: string) => {
+  const found = rows(page, section).find((item) => item.name === name);
+  if (!found) throw new Error(`No row ${name}`);
+  return found;
+};
+
+const SETI = 'vs-seti';
+const MATERIAL = 'material-icon-theme';
+const VSCODE_ICONS = 'vscode-icons';
+
+/** A state with the three icon themes as layers, by their labels */
+const withLayers = (...layers: Array<[theme: string, files: string, folders: string]>): MixerState => {
+  const state = mixerState();
+  const labels: Record<string, string> = { [MATERIAL]: 'Material', [SETI]: 'Seti', [VSCODE_ICONS]: 'VSCode Icons' };
+  state.layers = layers.map(([theme, files, folders]) => iconLayer(theme, files, folders, labels[theme] ?? theme));
+  return state;
+};
+
+/**
+ * The page of the theme mixer had no test: its accent field refused every color with a digit from 0.2.0 to 1.10.0.
+ * These run the script itself (media/themeMixer.js) in a DOM, as the user and the extension drive it.
+ */
+describe('the page of the theme mixer', () => {
+  let page: MixerPage;
+
+  beforeEach(() => {
+    page = new MixerPage();
+  });
+
+  afterEach(() => {
+    page.close();
+  });
+
+  describe('the messages', () => {
+    it('asks for its state once loaded, and draws nothing before it comes', () => {
+      assert.deepEqual(page.messages, [{ type: 'ready' }]);
+      assert.equal(page.app.childElementCount, 0);
+
+      page.show(mixerState());
+      assert.equal(page.one('h1').firstChild?.textContent, 'title');
+      assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['layers', 'byName', 'preview']);
+    });
+
+    it('takes the messages of its own origin only', () => {
+      page.receive({ state: mixerState(), type: 'state' }, 'https://elsewhere.test');
+      assert.equal(page.app.childElementCount, 0);
+
+      page.receive({ tab: 'colors', type: 'tab' }, 'https://elsewhere.test');
+      page.show(mixerState());
+      assert.equal(page.one('.tab.selected').textContent, 'tabIcons');
+    });
+
+    it('ignores what is not a message of the extension', () => {
+      for (const message of [undefined, null, 'state', 5, {}, { type: 'other' }, { tab: 'nowhere', type: 'tab' }]) page.receive(message);
+
+      assert.equal(page.app.childElementCount, 0);
+      assert.equal(page.saved, undefined);
+    });
+
+    it('uses the strings of the extension, and shows the key of one it was not given', () => {
+      const state = mixerState();
+      state.strings = { layers: '겹쳐 쓸 테마', title: '테마 섞기' };
+      page.show(state);
+
+      assert.equal(page.one('h1').firstChild?.textContent, '테마 섞기');
+      assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['겹쳐 쓸 테마', 'byName', 'preview']);
+    });
+
+    it('writes the names of the themes as text, never as markup', () => {
+      const state = mixerState();
+      const markup = '<img src=x onerror=alert(1)>';
+      state.themes = [{ id: 'evil', label: markup }];
+      state.layers = [iconLayer('evil', 'fill', 'fill', markup)];
+      state.byName = [{ key: markup, theme: 'evil' }];
+      state.columns = [{ id: 'evil', installed: true, label: markup }];
+      state.rows = [{ icons: { evil: null }, name: markup, pinned: undefined, result: null }];
+      page.show(state);
+
+      assert.equal(page.all('img').length, 0);
+      assert.equal(row(page, 'layers', markup).name, markup);
+      assert.equal(page.one('code', page.section('byName')).textContent, markup);
+    });
+
+    it('has no way to write markup or to run a text in its script (docs/MAINTENANCE.md, the webview)', () => {
+      const script = readFileSync(join(__dirname, '..', '..', 'media', 'themeMixer.js'), 'utf8');
+
+      assert.doesNotMatch(script, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|srcdoc/);
+    });
+
+    it('does not check the spelling of the names and of the color typed', () => {
+      page.show(mixerState());
+      const spellcheck = (field: HTMLElement) => field.getAttribute('spellcheck') ?? String(field.spellcheck);
+      assert.equal(spellcheck(page.one('textarea')), 'false');
+
+      page.click(page.button('tabColors'));
+      assert.equal(spellcheck(page.one('input.accent-hex')), 'false');
+    });
+
+    it('marks the page while a setting is being applied, until the next state', () => {
+      page.show(withLayers([SETI, 'override', 'override']));
+      assert.equal(page.pending, false);
+
+      page.click(page.button('remove', row(page, 'layers', 'Seti').tr));
+      assert.equal(page.pending, true);
+
+      page.show(mixerState());
+      assert.equal(page.pending, false);
+    });
+
+    it('stops waiting after half a minute when no state comes (nothing changed)', () => {
+      page.show(withLayers([SETI, 'override', 'override']));
+      page.click(page.button('remove', row(page, 'layers', 'Seti').tr));
+
+      page.tick(29_000);
+      assert.equal(page.pending, true);
+      page.tick(1000);
+      assert.equal(page.pending, false);
+    });
+
+    it('does not wait for the messages that write no setting', () => {
+      page.show(mixerState());
+      page.click(page.button('presets'));
+      page.click(page.button('defaultSamples'));
+      page.click(page.button('workspaceSamples'));
+
+      assert.deepEqual(page.messages.slice(1), [{ type: 'choosePreset' }, { type: 'defaultSamples' }, { type: 'workspaceSamples' }]);
+      assert.equal(page.pending, false);
+    });
+  });
+
+  describe('the tabs', () => {
+    it('shows the sections of the tab clicked, and keeps the tab for a page loaded again', () => {
+      page.show(mixerState());
+
+      page.click(page.button('tabColors'));
+      assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['accent', 'colorLayers', 'colorByKey', 'colorPreview']);
+      assert.equal(page.button('tabColors').getAttribute('aria-selected'), 'true');
+      assert.equal(page.button('tabIcons').getAttribute('aria-selected'), 'false');
+      assert.equal(page.saved?.tab, 'colors');
+
+      page.click(page.button('tabProduct'));
+      assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['productLayers', 'productByName', 'productPreview']);
+      assert.equal(page.saved?.tab, 'product');
+
+      page.click(page.button('tabIcons'));
+      assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['layers', 'byName', 'preview']);
+    });
+
+    it('opens on the tab the extension asks for, before or after the state', () => {
+      page.receive({ tab: 'product', type: 'tab' });
+      assert.equal(page.app.childElementCount, 0);
+      page.show(mixerState());
+      assert.equal(page.one('.tab.selected').textContent, 'tabProduct');
+
+      page.receive({ tab: 'colors', type: 'tab' });
+      assert.equal(page.one('.tab.selected').textContent, 'tabColors');
+      assert.deepEqual({ scroll: page.saved?.scroll, tab: page.saved?.tab }, { scroll: 0, tab: 'colors' });
+    });
+
+    it('comes back on its tab and where it was scrolled to when it is loaded again', () => {
+      page.close();
+      page = new MixerPage({ scroll: 240, tab: 'colors' });
+      page.show(mixerState());
+
+      assert.equal(page.one('.tab.selected').textContent, 'tabColors');
+      assert.equal(page.scrolledTo, undefined);
+      page.tick(16);
+      assert.equal(page.scrolledTo, 240);
+    });
+
+    it('keeps the scroll position, and starts a tab from its top', () => {
+      page.show(mixerState());
+      Object.defineProperty(page.window, 'scrollY', { configurable: true, value: 120.4 });
+      page.window.dispatchEvent(new page.window.Event('scroll'));
+      page.window.dispatchEvent(new page.window.Event('scroll'));
+      page.tick(16);
+      assert.equal(page.saved?.scroll, 120);
+
+      page.click(page.button('tabProduct'));
+      assert.equal(page.saved?.scroll, 0);
+    });
+
+    it('warns on each tab whose theme is not the selected one', () => {
+      const state = { ...mixerState(), active: false, colorActive: false, productActive: false };
+      page.show(state);
+      assert.equal(page.one('.warning').textContent, 'inactive');
+      page.click(page.button('tabColors'));
+      assert.equal(page.one('.warning').textContent, 'colorInactive');
+      page.click(page.button('tabProduct'));
+      assert.equal(page.one('.warning').textContent, 'productInactive');
+
+      page.show(mixerState());
+      assert.equal(page.all('.warning').length, 0);
+    });
+
+    it('offers to reload the window on the tab whose theme was rewritten', () => {
+      const state = mixerState();
+      state.reload = { colors: true, product: false };
+      page.show(state);
+      assert.equal(page.all('.reload').length, 0);
+
+      page.click(page.button('tabProduct'));
+      assert.equal(page.all('.reload').length, 0);
+
+      page.click(page.button('tabColors'));
+      page.click(page.button('reloadWindow', page.one('.reload')));
+      assert.deepEqual(page.messages.at(-1), { type: 'reload' });
+    });
+  });
+
+  describe('the layers of the icons, like resource packs', () => {
+    it('lists the layers that override over the base, the ones that only fill under it', () => {
+      page.show(withLayers([MATERIAL, 'fill', 'fill'], [SETI, 'override', 'override'], [VSCODE_ICONS, 'off', 'override']));
+
+      assert.deepEqual(order(page, 'layers'), ['Seti', 'VSCode Icons', '*', 'Material']);
+      assert.deepEqual(rows(page, 'layers').map((item) => item.place), ['above', 'above', 'base', 'below']);
+      assert.deepEqual(rows(page, 'layers').map((item) => item.boxes.map((box) => box.checked)), [[true, true], [false, true], [], [true, true]]);
+    });
+
+    it('gives the base no box, no button and no handle to drag', () => {
+      page.show(withLayers([SETI, 'override', 'override']));
+      const base = row(page, 'layers', 'Cool Icons');
+
+      assert.equal(base.base, true);
+      assert.equal(page.all('button', base.tr).length, 0);
+      assert.equal(base.tr.getAttribute('draggable'), null);
+      assert.deepEqual(base.badges, ['baseBadge']);
+    });
+
+    it('adds a layer on top with every part on, and offers the themes not yet used', () => {
+      page.show(withLayers([SETI, 'fill', 'fill']));
+      const add = page.one('.add', page.section('layers'));
+      assert.deepEqual(page.all<HTMLOptionElement>('option', add).map((option) => option.value), [MATERIAL, VSCODE_ICONS]);
+
+      page.choose(page.one<HTMLSelectElement>('select', add), VSCODE_ICONS);
+      page.click(page.button('addLayer'));
+
+      assert.deepEqual(order(page, 'layers'), ['VSCode Icons', '*', 'Seti']);
+      assert.deepEqual(page.last('layers'), {
+        layers: [
+          { files: 'override', folders: 'override', theme: VSCODE_ICONS },
+          { files: 'fill', folders: 'fill', theme: SETI },
+        ],
+        type: 'layers',
+      });
+      assert.deepEqual(page.all<HTMLOptionElement>('.add option', page.section('layers')).map((option) => option.value), [MATERIAL]);
+    });
+
+    it('offers nothing to add once every theme is a layer, and says so when no theme is installed', () => {
+      page.show(withLayers([SETI, 'fill', 'fill'], [MATERIAL, 'fill', 'fill'], [VSCODE_ICONS, 'fill', 'fill']));
+      assert.equal(page.all('.add', page.section('layers')).length, 0);
+      assert.equal(page.all('.empty', page.section('layers')).length, 0);
+
+      const state = mixerState();
+      state.themes = [];
+      page.show(state);
+      assert.equal(page.one('.empty', page.section('layers')).textContent, 'noThemes');
+    });
+
+    it('turns the parts that are on to fill when a layer goes under the base, to override when it goes over it', () => {
+      page.show(withLayers([SETI, 'override', 'off']));
+
+      page.click(page.button('moveDown', row(page, 'layers', 'Seti').tr));
+      assert.deepEqual(order(page, 'layers'), ['*', 'Seti']);
+      assert.deepEqual(page.last('layers')?.layers, [{ files: 'fill', folders: 'off', theme: SETI }]);
+
+      page.click(page.button('moveUp', row(page, 'layers', 'Seti').tr));
+      assert.deepEqual(order(page, 'layers'), ['Seti', '*']);
+      assert.deepEqual(page.last('layers')?.layers, [{ files: 'override', folders: 'off', theme: SETI }]);
+    });
+
+    it('changes the order of the layers of one side: the higher one comes first in the setting', () => {
+      page.show(withLayers([SETI, 'fill', 'fill'], [MATERIAL, 'fill', 'fill']));
+
+      page.click(page.button('moveUp', row(page, 'layers', 'Material').tr));
+
+      assert.deepEqual(order(page, 'layers'), ['*', 'Material', 'Seti']);
+      assert.deepEqual(page.last('layers')?.layers, [
+        { files: 'fill', folders: 'fill', theme: MATERIAL },
+        { files: 'fill', folders: 'fill', theme: SETI },
+      ]);
+    });
+
+    it('cannot move the first row up nor the last one down', () => {
+      page.show(withLayers([SETI, 'override', 'override'], [MATERIAL, 'fill', 'fill']));
+
+      assert.equal(page.button('moveUp', row(page, 'layers', 'Seti').tr).disabled, true);
+      assert.equal(page.button('moveDown', row(page, 'layers', 'Seti').tr).disabled, false);
+      assert.equal(page.button('moveUp', row(page, 'layers', 'Material').tr).disabled, false);
+      assert.equal(page.button('moveDown', row(page, 'layers', 'Material').tr).disabled, true);
+    });
+
+    it('keeps the modes of a setting written by hand until its row crosses the base, and shows them', () => {
+      page.show(withLayers([SETI, 'override', 'override'], [MATERIAL, 'override', 'fill']));
+      assert.deepEqual(row(page, 'layers', 'Material').badges, ['modeFill']);
+      assert.deepEqual(row(page, 'layers', 'Seti').badges, []);
+
+      page.click(page.button('moveUp', row(page, 'layers', 'Material').tr));
+      assert.deepEqual(page.last('layers')?.layers, [
+        { files: 'override', folders: 'fill', theme: MATERIAL },
+        { files: 'override', folders: 'override', theme: SETI },
+      ]);
+
+      page.click(page.button('moveDown', row(page, 'layers', 'Material').tr));
+      page.click(page.button('moveDown', row(page, 'layers', 'Material').tr));
+      assert.deepEqual(order(page, 'layers'), ['Seti', '*', 'Material']);
+      assert.deepEqual(page.last('layers')?.layers, [
+        { files: 'override', folders: 'override', theme: SETI },
+        { files: 'fill', folders: 'fill', theme: MATERIAL },
+      ]);
+      assert.deepEqual(row(page, 'layers', 'Material').badges, []);
+    });
+
+    it('turns a part off and on with the mode of the side of its row', () => {
+      page.show(withLayers([SETI, 'override', 'override'], [MATERIAL, 'fill', 'fill']));
+
+      page.setChecked(row(page, 'layers', 'Seti').boxes[0], false);
+      assert.deepEqual(page.last('layers')?.layers, [
+        { files: 'off', folders: 'override', theme: SETI },
+        { files: 'fill', folders: 'fill', theme: MATERIAL },
+      ]);
+      page.setChecked(row(page, 'layers', 'Seti').boxes[0], true);
+      page.setChecked(row(page, 'layers', 'Material').boxes[1], false);
+      page.setChecked(row(page, 'layers', 'Material').boxes[1], true);
+      assert.deepEqual(page.last('layers')?.layers, [
+        { files: 'override', folders: 'override', theme: SETI },
+        { files: 'fill', folders: 'fill', theme: MATERIAL },
+      ]);
+    });
+
+    it('leaves a layer turned off where it was: the settings only keep `off`', () => {
+      page.show(withLayers([SETI, 'override', 'override']));
+      page.setChecked(row(page, 'layers', 'Seti').boxes[0], false);
+      page.setChecked(row(page, 'layers', 'Seti').boxes[1], false);
+      assert.deepEqual(page.last('layers')?.layers, [{ files: 'off', folders: 'off', theme: SETI }]);
+      assert.equal(page.saved?.places?.[`icons:${SETI}`], 'above');
+
+      // the answer of the extension, then the same page loaded again
+      page.show(withLayers([SETI, 'off', 'off']));
+      assert.deepEqual(order(page, 'layers'), ['Seti', '*']);
+      const saved = page.saved;
+      page.close();
+      page = new MixerPage(saved);
+      page.show(withLayers([SETI, 'off', 'off']));
+      assert.deepEqual(order(page, 'layers'), ['Seti', '*']);
+
+      page.setChecked(row(page, 'layers', 'Seti').boxes[1], true);
+      assert.deepEqual(page.last('layers')?.layers, [{ files: 'off', folders: 'override', theme: SETI }]);
+    });
+
+    it('puts a layer turned off in the settings under the base', () => {
+      page.show(withLayers([SETI, 'off', 'off']));
+      assert.deepEqual(order(page, 'layers'), ['*', 'Seti']);
+
+      page.setChecked(row(page, 'layers', 'Seti').boxes[0], true);
+      assert.deepEqual(page.last('layers')?.layers, [{ files: 'fill', folders: 'off', theme: SETI }]);
+    });
+
+    it('moves a layer turned off across the base without turning it on', () => {
+      page.show(withLayers([SETI, 'off', 'off']));
+
+      page.click(page.button('moveUp', row(page, 'layers', 'Seti').tr));
+
+      assert.deepEqual(order(page, 'layers'), ['Seti', '*']);
+      assert.deepEqual(page.last('layers')?.layers, [{ files: 'off', folders: 'off', theme: SETI }]);
+      assert.equal(page.saved?.places?.[`icons:${SETI}`], 'above');
+    });
+
+    it('removes a layer', () => {
+      page.show(withLayers([SETI, 'override', 'override'], [MATERIAL, 'fill', 'fill']));
+
+      page.click(page.button('remove', row(page, 'layers', 'Seti').tr));
+
+      assert.deepEqual(order(page, 'layers'), ['*', 'Material']);
+      assert.deepEqual(page.last('layers')?.layers, [{ files: 'fill', folders: 'fill', theme: MATERIAL }]);
+    });
+
+    it('marks a layer whose theme is not installed', () => {
+      const state = withLayers([SETI, 'fill', 'fill']);
+      state.layers[0].installed = false;
+      page.show(state);
+
+      assert.deepEqual(row(page, 'layers', 'Seti').badges, ['notInstalled']);
+    });
+
+    describe('dragged', () => {
+      it('drops a row before the row whose upper half it is dropped on', () => {
+        page.show(withLayers([SETI, 'override', 'override'], [MATERIAL, 'fill', 'fill']));
+
+        const marked = page.drag(row(page, 'layers', 'Material').tr, row(page, 'layers', 'Seti').tr, 'upper');
+
+        assert.equal(marked, true);
+        assert.deepEqual(page.dragData, { 'text/plain': MATERIAL });
+        assert.deepEqual(order(page, 'layers'), ['Material', 'Seti', '*']);
+        assert.deepEqual(page.last('layers')?.layers, [
+          { files: 'override', folders: 'override', theme: MATERIAL },
+          { files: 'override', folders: 'override', theme: SETI },
+        ]);
+        assert.equal(page.all('.drop-before, .drop-after').length, 0);
+      });
+
+      it('drops a row after the row whose lower half it is dropped on', () => {
+        page.show(withLayers([SETI, 'override', 'override'], [VSCODE_ICONS, 'override', 'override'], [MATERIAL, 'fill', 'fill']));
+
+        const marked = page.drag(row(page, 'layers', 'Seti').tr, row(page, 'layers', 'Material').tr, 'lower');
+
+        assert.equal(marked, true);
+        assert.deepEqual(order(page, 'layers'), ['VSCode Icons', '*', 'Material', 'Seti']);
+        assert.deepEqual(page.last('layers')?.layers, [
+          { files: 'override', folders: 'override', theme: VSCODE_ICONS },
+          { files: 'fill', folders: 'fill', theme: MATERIAL },
+          { files: 'fill', folders: 'fill', theme: SETI },
+        ]);
+      });
+
+      it('takes the base as a place to drop: over it or under it', () => {
+        page.show(withLayers([SETI, 'override', 'override'], [MATERIAL, 'fill', 'fill']));
+
+        page.drag(row(page, 'layers', 'Seti').tr, row(page, 'layers', 'Cool Icons').tr, 'lower');
+        assert.deepEqual(order(page, 'layers'), ['*', 'Seti', 'Material']);
+
+        page.drag(row(page, 'layers', 'Material').tr, row(page, 'layers', 'Cool Icons').tr, 'upper');
+        assert.deepEqual(order(page, 'layers'), ['Material', '*', 'Seti']);
+      });
+
+      it('changes nothing when a row is dropped where it is', () => {
+        page.show(withLayers([SETI, 'override', 'override'], [MATERIAL, 'fill', 'fill']));
+
+        page.drag(row(page, 'layers', 'Seti').tr, row(page, 'layers', 'Seti').tr, 'upper');
+        page.drag(row(page, 'layers', 'Seti').tr, row(page, 'layers', 'Seti').tr, 'lower');
+        page.drag(row(page, 'layers', 'Seti').tr, row(page, 'layers', 'Cool Icons').tr, 'upper');
+
+        assert.equal(page.sent('layers').length, 0);
+      });
+
+      it('takes nothing dropped that is not one of its rows', () => {
+        page.show(withLayers([SETI, 'override', 'override']));
+        const target = row(page, 'layers', 'Seti').tr;
+        const over = new page.window.MouseEvent('dragover', { bubbles: true, cancelable: true });
+
+        target.dispatchEvent(over);
+        target.dispatchEvent(new page.window.MouseEvent('drop', { bubbles: true, cancelable: true }));
+
+        assert.equal(over.defaultPrevented, false);
+        assert.equal(target.classList.length, 1);
+        assert.equal(page.sent('layers').length, 0);
+      });
+
+      it('unmarks a row the dragged one leaves', () => {
+        page.show(withLayers([SETI, 'override', 'override'], [MATERIAL, 'fill', 'fill']));
+        const target = row(page, 'layers', 'Material').tr;
+
+        row(page, 'layers', 'Seti').tr.dispatchEvent(new page.window.MouseEvent('dragstart', { bubbles: true }));
+        target.dispatchEvent(new page.window.MouseEvent('dragover', { bubbles: true, cancelable: true, clientY: 5 }));
+        assert.equal(target.classList.contains('drop-after'), true);
+        target.dispatchEvent(new page.window.MouseEvent('dragleave', { bubbles: true }));
+
+        assert.equal(target.className, 'below');
+      });
+    });
+  });
+
+  describe('the names given to one theme', () => {
+    const names = (target: MixerPage) =>
+      target.all('table.by-name tr', target.section('byName')).map((tr) => [target.one('code', tr).textContent, target.one<HTMLSelectElement>('select', tr).value]);
+
+    it('adds a name with the button or Enter, trimmed, and not an empty one', () => {
+      page.show(mixerState());
+      assert.equal(page.one('.empty', page.section('byName')).textContent, 'noByName');
+      const add = () => page.one('.add', page.section('byName'));
+
+      page.type(page.one<HTMLInputElement>('input', add()), '  *.vue ');
+      page.choose(page.one<HTMLSelectElement>('select', add()), SETI);
+      page.click(page.button('add', add()));
+      assert.deepEqual(page.last('byName')?.byName, [{ key: '*.vue', theme: SETI }]);
+
+      page.type(page.one<HTMLInputElement>('input', add()), 'src/');
+      page.key(page.one<HTMLInputElement>('input', add()), 'a');
+      assert.equal(page.sent('byName').length, 1);
+      page.key(page.one<HTMLInputElement>('input', add()), 'Enter');
+      assert.deepEqual(page.last('byName')?.byName, [{ key: '*.vue', theme: SETI }, { key: 'src/', theme: MATERIAL }]);
+
+      page.type(page.one<HTMLInputElement>('input', add()), '   ');
+      page.click(page.button('add', add()));
+      assert.equal(page.sent('byName').length, 2);
+      assert.deepEqual(names(page), [['*.vue', SETI], ['src/', MATERIAL]]);
+    });
+
+    it('offers this theme first, to give a name its own icon back', () => {
+      page.show(mixerState());
+
+      const options = page.all<HTMLOptionElement>('.add option', page.section('byName'));
+      assert.deepEqual(options.map((option) => [option.value, option.textContent]), [
+        ['cool-theme-kit-icons', 'Cool Icons'],
+        [MATERIAL, 'Material Icon Theme'],
+        [SETI, 'Seti'],
+        [VSCODE_ICONS, 'VSCode Icons'],
+      ]);
+      assert.equal(page.one<HTMLSelectElement>('.add select', page.section('byName')).value, MATERIAL);
+    });
+
+    it('replaces a name written in another case, as VS Code compares the names', () => {
+      const state = mixerState();
+      state.byName = [{ key: 'README.md', theme: SETI }, { key: '*.vue', theme: SETI }];
+      page.show(state);
+      const add = page.one('.add', page.section('byName'));
+
+      page.type(page.one<HTMLInputElement>('input', add), 'readme.MD');
+      page.click(page.button('add', add));
+
+      assert.deepEqual(page.last('byName')?.byName, [{ key: '*.vue', theme: SETI }, { key: 'readme.MD', theme: MATERIAL }]);
+    });
+
+    it('changes the theme of a name, and removes a name', () => {
+      const state = mixerState();
+      state.byName = [{ key: '*.vue', theme: SETI }, { key: 'src/', theme: MATERIAL }];
+      page.show(state);
+
+      page.choose(page.one<HTMLSelectElement>('table.by-name select', page.section('byName')), 'cool-theme-kit-icons');
+      assert.deepEqual(page.last('byName')?.byName, [{ key: '*.vue', theme: 'cool-theme-kit-icons' }, { key: 'src/', theme: MATERIAL }]);
+
+      page.click(page.button('remove', page.section('byName')));
+      assert.deepEqual(page.last('byName')?.byName, [{ key: 'src/', theme: MATERIAL }]);
+      assert.deepEqual(names(page), [['src/', MATERIAL]]);
+    });
+
+    it('keeps showing a theme that is no longer installed for the name that has it', () => {
+      const state = mixerState();
+      state.byName = [{ key: '*.vue', theme: 'gone-theme' }];
+      page.show(state);
+
+      assert.deepEqual(names(page), [['*.vue', 'gone-theme']]);
+    });
+  });
+
+  describe('the preview of the icons', () => {
+    const image = (source: string) => ({ kind: 'image', src: source });
+    const preview = () => {
+      const state = mixerState();
+      state.columns = [
+        { id: MATERIAL, installed: true, label: 'Material' },
+        { id: SETI, installed: true, label: 'Seti' },
+      ];
+      state.rows = [
+        {
+          icons: { [MATERIAL]: image('material/ts.svg'), [SETI]: { character: '', color: '#519aba', font: 'seti', kind: 'glyph', size: '150%' } },
+          name: 'a.ts',
+          pinned: undefined,
+          result: image('own/ts.svg'),
+        },
+        { icons: { [MATERIAL]: { currentColor: true, kind: 'image', src: 'modern/folder.svg' }, [SETI]: null }, name: 'src/', pinned: SETI, result: null },
+      ];
+      state.fonts = [{ family: 'afi-seti', src: 'url("seti.woff") format("woff")', style: 'normal', weight: 'normal' }];
+      return state;
+    };
+    const cells = (name: string) => {
+      const tr = page.all('table.preview tbody tr').find((item) => page.one('code', item).textContent === name);
+      if (!tr) throw new Error(`No row ${name}`);
+      return page.all('td', tr);
+    };
+
+    it('draws an image, a glyph with its font, an icon in the color of the text, and a dash for none', () => {
+      page.show(preview());
+      const [, result, material, seti] = cells('a.ts');
+
+      assert.equal(page.one<HTMLImageElement>('img.icon', result).getAttribute('src'), 'own/ts.svg');
+      assert.equal(page.one<HTMLImageElement>('img.icon', material).getAttribute('src'), 'material/ts.svg');
+      const glyph = page.one('.icon.glyph', seti);
+      assert.equal(glyph.textContent, '');
+      assert.match(glyph.style.fontFamily, /^"?afi-seti"?$/);
+      assert.equal(glyph.style.fontSize, '150%');
+      assert.equal(glyph.style.color, 'rgb(81, 154, 186)');
+
+      const [, folderResult, mask, none] = cells('src/');
+      assert.equal(page.one('.icon.none', folderResult).textContent, '–');
+      assert.match((page.one('.icon.mask', mask).style as unknown as { maskImage: string }).maskImage, /modern\/folder\.svg/);
+      assert.equal(page.all('button', none).length, 0);
+      assert.equal(page.one('.icon.none', none).textContent, '–');
+    });
+
+    it('loads the fonts of the glyphs', () => {
+      page.show(preview());
+
+      assert.equal(
+        page.document.head.querySelector('style')?.textContent,
+        '@font-face { font-family: "afi-seti"; src: url("seti.woff") format("woff"); font-style: normal; font-weight: normal; }',
+      );
+    });
+
+    it('gives a name to the theme whose icon is clicked, to another one, and back to none', () => {
+      page.show(preview());
+
+      page.click(page.one('button.cell', cells('a.ts')[2]));
+      assert.deepEqual(page.last('byName')?.byName, [{ key: 'a.ts', theme: MATERIAL }]);
+
+      page.click(page.one('button.cell', cells('a.ts')[3]));
+      assert.deepEqual(page.last('byName')?.byName, [{ key: 'a.ts', theme: SETI }]);
+
+      page.click(page.one('button.cell', cells('a.ts')[3]));
+      assert.deepEqual(page.last('byName')?.byName, []);
+    });
+
+    it('marks the icon of the theme a name was given to', () => {
+      const state = preview();
+      state.rows[0].pinned = MATERIAL;
+      page.show(state);
+
+      assert.equal(page.one('button.cell', cells('a.ts')[2]).className, 'cell pinned');
+      assert.equal(page.one<HTMLButtonElement>('button.cell', cells('a.ts')[2]).title, 'unpin: a.ts → Material');
+      assert.equal(page.one('button.cell', cells('a.ts')[3]).className, 'cell');
+      assert.equal(page.one<HTMLButtonElement>('button.cell', cells('a.ts')[3]).title, 'pin: a.ts → Seti');
+    });
+
+    it('sends the names typed as samples, one per line, and keeps the list open while it is redrawn', () => {
+      page.show(preview());
+      const details = page.one<HTMLDetailsElement>('details');
+      assert.equal(page.one<HTMLTextAreaElement>('textarea', details).value, 'a.ts\nsrc/');
+      details.open = true;
+
+      page.type(page.one<HTMLTextAreaElement>('textarea', details), 'main.py\r\n\ntests/');
+      page.click(page.button('updateSamples'));
+      assert.deepEqual(page.last('samples'), { samples: ['main.py', '', 'tests/'], type: 'samples' });
+
+      page.show(preview());
+      assert.equal(page.one<HTMLDetailsElement>('details').open, true);
+    });
+  });
+
+  describe('the colors tab', () => {
+    const colors = (change: (state: MixerState) => void = () => undefined) => {
+      const state = mixerState();
+      change(state);
+      page.receive({ tab: 'colors', type: 'tab' });
+      page.show(state);
+    };
+    const colorLayer = (theme: string, ui: string, syntax: string, more: Record<string, unknown> = {}) =>
+      ({ installed: true, kind: 'dark', label: theme, syntax, theme, ui, ...more });
+
+    describe('the accent color', () => {
+      const hex = () => page.one<HTMLInputElement>('input.accent-hex');
+      const picker = () => page.one<HTMLInputElement>('input.accent-picker');
+
+      it('shows the Islands blue when no accent is set, without a way back to it', () => {
+        colors();
+
+        assert.equal(hex().value, '#3574f0');
+        assert.equal(picker().value, '#3574f0');
+        assert.deepEqual(page.all('.swatch.selected', page.section('accent')).map((swatch) => swatch.title), ['Blue #3574f0']);
+        assert.equal(page.all('button', page.section('accent')).some((button) => button.textContent === 'accentReset'), false);
+      });
+
+      it('takes any #rrggbb color typed, and marks anything else', () => {
+        colors();
+
+        for (const color of ['#ff0000', '#57965c', '#000000', '#ABCDEF', ' #3574f0 ']) {
+          page.type(hex(), color);
+          assert.equal(hex().classList.contains('invalid'), false, color);
+        }
+        for (const color of ['#fff', 'ff0000', '#gg0000', 'red', '']) {
+          page.type(hex(), color);
+          assert.equal(hex().classList.contains('invalid'), true, color);
+        }
+      });
+
+      it('previews the color typed after a moment, once, in lower case', () => {
+        colors();
+
+        page.type(hex(), '#FF00');
+        page.type(hex(), '#FF0000');
+        page.tick(149);
+        assert.equal(page.sent('accentPreview').length, 0);
+        page.tick(1);
+        assert.deepEqual(page.sent('accentPreview'), [{ accent: '#ff0000', type: 'accentPreview' }]);
+
+        page.type(hex(), '#ff0000');
+        page.tick(150);
+        assert.equal(page.sent('accentPreview').length, 1);
+        assert.equal(page.pending, false);
+      });
+
+      it('previews the last color of the picker while it is dragged', () => {
+        colors();
+
+        for (const color of ['#110000', '#220000', '#330000']) {
+          page.type(picker(), color);
+          page.tick(50);
+        }
+        page.tick(150);
+
+        assert.deepEqual(page.sent('accentPreview'), [{ accent: '#330000', type: 'accentPreview' }]);
+      });
+
+      it('keeps the color when the field is left or the picker closes, and no preview comes after it', () => {
+        colors();
+
+        page.type(hex(), '#FF0000', true);
+        assert.deepEqual(page.last('accentColor'), { accent: '#ff0000', type: 'accentColor' });
+        assert.equal(page.pending, true);
+        assert.equal(hex().value, '#ff0000');
+        assert.equal(picker().value, '#ff0000');
+        page.tick(1000);
+        assert.equal(page.sent('accentPreview').length, 0);
+
+        page.type(picker(), '#57965c', true);
+        assert.deepEqual(page.last('accentColor'), { accent: '#57965c', type: 'accentColor' });
+        assert.deepEqual(page.all('.swatch.selected', page.section('accent')).map((swatch) => swatch.title), ['Green #57965c']);
+      });
+
+      it('keeps nothing of a color that is not #rrggbb', () => {
+        colors();
+
+        page.type(hex(), '#ff00', true);
+        page.type(hex(), 'red', true);
+
+        assert.equal(page.sent('accentColor').length, 0);
+      });
+
+      it('takes the color of a swatch', () => {
+        colors();
+
+        page.click(page.one('.swatch[title="Green #57965c"]'));
+
+        assert.deepEqual(page.last('accentColor'), { accent: '#57965c', type: 'accentColor' });
+        assert.equal(page.one('.swatch[title="Green #57965c"]').style.background, 'rgb(87, 150, 92)');
+      });
+
+      it('clears the setting for the Islands blue, typed or with the button back to it', () => {
+        colors((state) => {
+          state.colors.accent = '#ff0000';
+        });
+        assert.equal(hex().value, '#ff0000');
+
+        page.click(page.button('accentReset'));
+        assert.deepEqual(page.last('accentColor'), { accent: '', type: 'accentColor' });
+        assert.equal(hex().value, '#3574f0');
+        assert.equal(page.all('button', page.section('accent')).some((button) => button.textContent === 'accentReset'), false);
+
+        page.type(hex(), '#ff0000', true);
+        page.type(hex(), '#3574F0', true);
+        assert.deepEqual(page.last('accentColor'), { accent: '', type: 'accentColor' });
+      });
+
+      it('sends the parts the accent also paints in the order of the choices', () => {
+        colors((state) => {
+          state.colors.accentTargets = ['tabs'];
+        });
+        const boxes = () => page.all<HTMLInputElement>('.accent-target input');
+        assert.deepEqual(boxes().map((box) => box.checked), [false, true, false]);
+        assert.deepEqual(page.all('.accent-target').map((target) => target.textContent), ['accentTargetControls', 'accentTargetTabs', 'accentTargetFolders']);
+
+        page.setChecked(boxes()[2], true);
+        page.setChecked(boxes()[0], true);
+        assert.deepEqual(page.last('accentTargets'), { targets: ['controls', 'tabs', 'folders'], type: 'accentTargets' });
+
+        page.setChecked(boxes()[1], false);
+        assert.deepEqual(page.last('accentTargets'), { targets: ['controls', 'folders'], type: 'accentTargets' });
+        assert.equal(page.pending, true);
+      });
+    });
+
+    describe('the layers', () => {
+      it('adds a layer on top for the interface and the syntax, with the kind of its theme', () => {
+        colors();
+        const add = page.one('.add', page.section('colorLayers'));
+        assert.deepEqual(page.all<HTMLOptionElement>('option', add).map((option) => option.textContent), ['Dark Modern (dark)', 'Monokai (dark)', 'Light Modern (light)']);
+
+        page.choose(page.one<HTMLSelectElement>('select', add), 'Monokai');
+        page.click(page.button('addLayer', add));
+
+        assert.deepEqual(page.last('colorLayers'), { layers: [{ syntax: 'override', theme: 'Monokai', ui: 'override' }], type: 'colorLayers' });
+        assert.deepEqual(order(page, 'colorLayers'), ['Monokai', '*']);
+        assert.deepEqual(row(page, 'colorLayers', 'Monokai').badges, ['dark']);
+        assert.equal(page.saved?.places?.['colors:Monokai'], 'above');
+      });
+
+      it('sends the kind of Cool Islands a layer applies to only when one is chosen', () => {
+        colors((state) => {
+          state.colors.layers = [colorLayer('Monokai', 'fill', 'off', { applyTo: 'light' })];
+        });
+        const applyTo = () => page.one<HTMLSelectElement>('select', row(page, 'colorLayers', 'Monokai').tr);
+        assert.equal(applyTo().value, 'light');
+        assert.deepEqual(page.all<HTMLOptionElement>('option', applyTo()).map((option) => option.textContent), ['applyAuto', 'applyDark', 'applyLight', 'applyBoth']);
+
+        page.choose(applyTo(), 'both');
+        assert.deepEqual(page.last('colorLayers')?.layers, [{ applyTo: 'both', syntax: 'off', theme: 'Monokai', ui: 'fill' }]);
+
+        page.choose(applyTo(), '');
+        assert.deepEqual(page.last('colorLayers')?.layers, [{ syntax: 'off', theme: 'Monokai', ui: 'fill' }]);
+      });
+
+      it('moves and turns off its parts like the layers of the icons, in a list of its own', () => {
+        colors((state) => {
+          state.layers = [iconLayer('Monokai', 'off', 'off')];
+          state.colors.layers = [colorLayer('Monokai', 'override', 'override'), colorLayer('Dark Modern', 'fill', 'fill')];
+        });
+        assert.deepEqual(order(page, 'colorLayers'), ['Monokai', '*', 'Dark Modern']);
+
+        page.setChecked(row(page, 'colorLayers', 'Monokai').boxes[0], false);
+        page.setChecked(row(page, 'colorLayers', 'Monokai').boxes[1], false);
+        assert.deepEqual(page.saved?.places, { 'colors:Monokai': 'above' });
+
+        page.click(page.button('moveDown', row(page, 'colorLayers', 'Monokai').tr));
+        page.click(page.button('moveUp', row(page, 'colorLayers', 'Dark Modern').tr));
+        page.click(page.button('moveUp', row(page, 'colorLayers', 'Dark Modern').tr));
+        assert.deepEqual(order(page, 'colorLayers'), ['Dark Modern', '*', 'Monokai']);
+        assert.deepEqual(page.last('colorLayers')?.layers, [
+          { syntax: 'override', theme: 'Dark Modern', ui: 'override' },
+          { syntax: 'off', theme: 'Monokai', ui: 'off' },
+        ]);
+        assert.equal(page.sent('layers').length, 0);
+      });
+
+      it('says so when no color theme can be mixed', () => {
+        colors((state) => {
+          state.colors.themes = [];
+        });
+
+        assert.equal(page.one('.empty', page.section('colorLayers')).textContent, 'noColorThemes');
+        assert.equal(page.all('.add', page.section('colorByKey')).length, 0);
+      });
+    });
+
+    describe('the colors given to one theme', () => {
+      it('adds a key, replaces the same key, changes its theme and removes it', () => {
+        colors();
+        const add = () => page.one('.add', page.section('colorByKey'));
+        assert.equal(page.one('.empty', page.section('colorByKey')).textContent, 'noColorByKey');
+
+        page.type(page.one<HTMLInputElement>('input', add()), ' editor.background ');
+        page.click(page.button('add', add()));
+        page.type(page.one<HTMLInputElement>('input', add()), 'scope:comment');
+        page.choose(page.one<HTMLSelectElement>('select', add()), 'Monokai');
+        page.key(page.one<HTMLInputElement>('input', add()), 'Enter');
+        assert.deepEqual(page.last('colorByKey')?.byKey, [{ key: 'editor.background', theme: 'Dark Modern' }, { key: 'scope:comment', theme: 'Monokai' }]);
+
+        page.type(page.one<HTMLInputElement>('input', add()), 'editor.background');
+        page.choose(page.one<HTMLSelectElement>('select', add()), 'Light Modern');
+        page.click(page.button('add', add()));
+        assert.deepEqual(page.last('colorByKey')?.byKey, [{ key: 'scope:comment', theme: 'Monokai' }, { key: 'editor.background', theme: 'Light Modern' }]);
+
+        page.choose(page.one<HTMLSelectElement>('table.by-name select', page.section('colorByKey')), 'Dark Modern');
+        assert.deepEqual(page.last('colorByKey')?.byKey, [{ key: 'scope:comment', theme: 'Dark Modern' }, { key: 'editor.background', theme: 'Light Modern' }]);
+
+        page.click(page.button('remove', page.section('colorByKey')));
+        assert.deepEqual(page.last('colorByKey')?.byKey, [{ key: 'editor.background', theme: 'Light Modern' }]);
+
+        page.type(page.one<HTMLInputElement>('input', add()), '  ');
+        page.click(page.button('add', add()));
+        assert.equal(page.sent('colorByKey').length, 5);
+      });
+    });
+
+    describe('the preview', () => {
+      it('shows the colors and a line of code of each theme, the result apart', () => {
+        colors((state) => {
+          state.colors.previewColors = ['editor.background', 'focusBorder'];
+          state.colors.preview = [
+            {
+              code: [[{ fontStyle: 'italic bold underline', foreground: '#cf8e6d', text: 'def' }, { text: ' total' }]],
+              colors: { 'editor.background': '#191a1c', 'editor.foreground': '#bcbec4', focusBorder: null },
+              id: 'result',
+              label: 'Result',
+            },
+            { code: [[{ text: 'def' }]], colors: { 'editor.background': null, focusBorder: '#3574f0' }, id: 'base', label: 'Cool Islands' },
+          ];
+        });
+        const table = page.one('table.preview.colors');
+
+        assert.deepEqual(page.all('thead th', table).map((cell) => [cell.textContent, cell.className]), [['', ''], ['Result', 'result'], ['Cool Islands', '']]);
+        const [code, background, border] = page.all('tbody tr', table);
+        const block = page.one('td.result pre', code);
+        assert.equal(block.style.background, 'rgb(25, 26, 28)');
+        assert.equal(block.style.color, 'rgb(188, 190, 196)');
+        const [keyword, name] = page.all('span', block);
+        assert.deepEqual(
+          [keyword.textContent, keyword.style.color, keyword.style.fontStyle, keyword.style.fontWeight, keyword.style.textDecoration],
+          ['def', 'rgb(207, 142, 109)', 'italic', 'bold', 'underline'],
+        );
+        assert.deepEqual([name.textContent, name.style.color, name.style.fontStyle], [' total', '', '']);
+
+        assert.deepEqual(page.all('.hex', background).map((cell) => cell.textContent), ['#191a1c', '–']);
+        assert.deepEqual(page.all('.swatch', background).map((swatch) => swatch.className), ['swatch', 'swatch none']);
+        assert.deepEqual(page.all('.hex', border).map((cell) => cell.textContent), ['–', '#3574f0']);
+      });
+    });
+  });
+
+  describe('the product icons tab', () => {
+    const product = (change: (state: MixerState) => void = () => undefined) => {
+      const state = mixerState();
+      change(state);
+      page.receive({ tab: 'product', type: 'tab' });
+      page.show(state);
+    };
+
+    it('adds a layer on top, and a layer has one part: used or not', () => {
+      product();
+
+      page.click(page.button('addLayer'));
+      assert.deepEqual(page.last('productLayers'), { layers: [{ mode: 'override', theme: 'cool-material-product-icons' }], type: 'productLayers' });
+      assert.deepEqual(order(page, 'productLayers'), ['Cool Material Icons', '*']);
+      assert.equal(row(page, 'productLayers', 'Cool Islands Icons').base, true);
+
+      page.click(page.button('moveDown', row(page, 'productLayers', 'Cool Material Icons').tr));
+      assert.deepEqual(page.last('productLayers')?.layers, [{ mode: 'fill', theme: 'cool-material-product-icons' }]);
+
+      page.setChecked(row(page, 'productLayers', 'Cool Material Icons').boxes[0], false);
+      assert.deepEqual(page.last('productLayers')?.layers, [{ mode: 'off', theme: 'cool-material-product-icons' }]);
+      assert.equal(page.saved?.places?.['product:cool-material-product-icons'], 'below');
+
+      page.click(page.button('remove', row(page, 'productLayers', 'Cool Material Icons').tr));
+      assert.deepEqual(page.last('productLayers')?.layers, []);
+    });
+
+    it('names the base after its column, and says so when no theme can be mixed', () => {
+      product((state) => {
+        state.product.columns = [];
+        state.product.themes = [];
+      });
+
+      assert.deepEqual(order(page, 'productLayers'), ['*']);
+      assert.equal(page.one('tr.base strong').textContent, 'Cool Islands Icons');
+      assert.equal(page.one('.empty', page.section('productLayers')).textContent, 'noProductThemes');
+      assert.equal(page.all('.add', page.section('productByName')).length, 0);
+    });
+
+    it('adds an icon given to one theme, replaces it, changes its theme and removes it', () => {
+      product();
+      const add = () => page.one('.add', page.section('productByName'));
+
+      page.type(page.one<HTMLInputElement>('input', add()), ' debug-* ');
+      page.key(page.one<HTMLInputElement>('input', add()), 'Enter');
+      page.type(page.one<HTMLInputElement>('input', add()), 'debug-*');
+      page.choose(page.one<HTMLSelectElement>('select', add()), 'fluent-icons');
+      page.click(page.button('add', add()));
+      assert.deepEqual(page.last('productByName')?.byName, [{ key: 'debug-*', theme: 'fluent-icons' }]);
+
+      page.choose(page.one<HTMLSelectElement>('table.by-name select', page.section('productByName')), 'cool-material-product-icons');
+      assert.deepEqual(page.last('productByName')?.byName, [{ key: 'debug-*', theme: 'cool-material-product-icons' }]);
+
+      page.click(page.button('remove', page.section('productByName')));
+      assert.deepEqual(page.last('productByName'), { byName: [], type: 'productByName' });
+
+      page.type(page.one<HTMLInputElement>('input', add()), '');
+      page.click(page.button('add', add()));
+      assert.equal(page.sent('productByName').length, 4);
+    });
+
+    it('draws the glyph of each theme with its font, and a dash where VS Code keeps its own icon', () => {
+      product((state) => {
+        state.product.icons = ['explorer-view-icon', 'gear'];
+        state.product.columns = [
+          { glyphs: { 'explorer-view-icon': { character: '', font: 'islands' } }, id: 'result', label: 'Result' },
+          { glyphs: { 'explorer-view-icon': { character: '', font: 'islands' }, gear: { character: '', font: 'islands' } }, id: 'base', label: 'Cool Islands Icons' },
+        ];
+      });
+      const [explorer, gear] = page.all('tbody tr', page.one('table.preview'));
+
+      const glyph = page.one('td.result .icon.glyph.product', explorer);
+      assert.equal(glyph.textContent, '');
+      assert.match(glyph.style.fontFamily, /^"?afi-islands"?$/);
+      assert.deepEqual([page.one('td.result .icon', gear).textContent, page.one('td.result .icon', gear).title], ['–', 'vscodeIcon']);
+      assert.equal(page.all('.icon.glyph', gear).length, 1);
+    });
+  });
+});
