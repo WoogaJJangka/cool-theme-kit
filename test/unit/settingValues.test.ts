@@ -153,19 +153,3 @@ describe('setting values typed by hand', () => {
     });
   });
 });
-
-/**
- * The page of the theme mixer is a script without a build (media/themeMixer.js). Its field for the accent color read
- * `[dA-Fa-f]` for `[\dA-Fa-f]`: every color with a digit (#ff0000) was refused, only the likes of #abcdef went through.
- */
-describe('the accent field of the theme mixer', () => {
-  it('takes any #rrggbb color', () => {
-    const page = readFileSync(join(root, 'media', 'themeMixer.js'), 'utf8');
-    const source = /const HEX_COLOR = \/(.+)\/;/.exec(page)?.[1];
-    assert.ok(source, 'HEX_COLOR not found in media/themeMixer.js');
-    const pattern = new RegExp(source);
-
-    for (const color of ['#ff0000', '#3574f0', '#57965c', '#000000', '#ABCDEF', '#abcdef']) assert.ok(pattern.test(color), color);
-    for (const color of ['#fff', 'ff0000', '#ff00000', '#gg0000', 'red', '']) assert.ok(!pattern.test(color), color);
-  });
-});

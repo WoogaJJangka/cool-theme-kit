@@ -48,6 +48,8 @@ export const testState: {
   inputs: string[];
   /** the quick picks created, last one last: a test drives it with `fireActive`, `accept` and `hide` */
   quickPicks: TestQuickPick[];
+  /** the webview panels created, last one last: a test plays their page with `receive` and reads `posted` */
+  webviewPanels: TestWebviewPanel[];
 } = {
   answers: [],
   inputs: [],
@@ -63,6 +65,7 @@ export const testState: {
   opened: [],
   packageJSON: {},
   sections: new Set(),
+  webviewPanels: [],
 };
 
 const show =
@@ -187,6 +190,59 @@ export class TestQuickPick {
   }
 }
 
+/** `window.createWebviewPanel`: the test is the page (`receive` sends its messages, `onPost` gets the ones of the extension) */
+export class TestWebviewPanel {
+  /** the messages the extension sent to the page, oldest first */
+  readonly posted: unknown[] = [];
+  /** the page, when a test has one: called with each message of the extension */
+  onPost: ((message: unknown) => void) | undefined;
+  revealed = 0;
+  visible = true;
+  private readonly listeners = { dispose: [] as Listener<void>[], message: [] as Listener<unknown>[] };
+
+  readonly webview = {
+    asWebviewUri: (uri: { fsPath: string }) => `https://webview.test/${uri.fsPath.replaceAll('\\', '/')}`,
+    cspSource: 'https://webview.test',
+    html: '',
+    onDidReceiveMessage: (listener: Listener<unknown>) => {
+      this.listeners.message.push(listener);
+      return disposable;
+    },
+    options: {} as Record<string, unknown>,
+    postMessage: async (message: unknown) => {
+      this.posted.push(message);
+      this.onPost?.(message);
+      return true;
+    },
+  };
+
+  constructor(
+    readonly viewType: string,
+    readonly title: string,
+    readonly options: Record<string, unknown>,
+  ) {}
+
+  onDidDispose(listener: Listener<void>) {
+    this.listeners.dispose.push(listener);
+    return disposable;
+  }
+
+  reveal() {
+    this.revealed += 1;
+    this.visible = true;
+  }
+
+  /** The user closes the panel */
+  dispose() {
+    for (const listener of this.listeners.dispose.splice(0)) listener();
+  }
+
+  /** A message of the page: resolved once the extension has handled it */
+  async receive(message: unknown) {
+    await Promise.all(this.listeners.message.map((listener) => listener(message)));
+  }
+}
+
 export const workspace = {
   getConfiguration: (section?: string) => ({
     get: <T>(key: string): T | undefined => {
@@ -230,7 +286,14 @@ const outputChannel = {
 };
 
 export const window = {
+  activeColorTheme: { kind: ColorThemeKind.Dark },
   createOutputChannel: () => outputChannel,
+  createWebviewPanel: (viewType: string, title: string, _column: unknown, options: Record<string, unknown> = {}) => {
+    const panel = new TestWebviewPanel(viewType, title, options);
+    testState.webviewPanels.push(panel);
+    return panel;
+  },
+  onDidChangeActiveColorTheme: () => disposable,
   onDidChangeWindowState: () => disposable,
   showErrorMessage: show('error'),
   showInformationMessage: show('information'),

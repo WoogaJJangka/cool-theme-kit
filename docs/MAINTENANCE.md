@@ -56,6 +56,9 @@ Cool Theme Kit 을 고칠 때 지키는 규칙과, 그 규칙을 지키는지 �
    - 페이지(`media/themeMixer.js`)는 DOM 에 `textContent`·속성으로만 쓴다. `innerHTML`·`insertAdjacentHTML`·`eval` 금지.
    - 메시지는 `unknown` 으로 받고 모양을 검사한 뒤(`typeof`, 허용 목록 `MODES`, `parseNameKey`…) 설정에 쓴다.
      새 메시지 종류도 같은 방식으로 `receive` 에 넣는다.
+   - 지키는 테스트: `test/unit/themeMixerPanel.test.ts`(CSP·nonce·`localResourceRoots`, 페이지와 패널의 메시지·문구 계약),
+     `test/unit/themeMixerPage.test.ts`(페이지 스크립트를 jsdom 에서 실행: 자기 출처의 메시지만 받음, 테마 이름을 마크업으로 쓰지 않음,
+     스크립트에 `innerHTML`·`eval` 류 없음). 페이지 동작을 바꾸면 이 둘을 같이 고친다.
 2. **다른 확장의 파일**
    - `JSON.parse`(JSONC 는 `stripJsonComments`)로만 읽는다. `require`·`eval`·`new Function` 으로 읽지 않는다.
    - `include` 같은 따라가기에는 깊이 제한(`MAX_INCLUDES`)을 둔다.

@@ -159,6 +159,10 @@
     층 목록은 **리소스 팩처럼**(2026-11-29 사용자 요청, `packList`): 우리 테마가 지울 수 없는 줄로 늘 있고, 그 위 = override, 아래 = fill,
     위일수록 이긴다. 칸(파일·폴더, UI·문법, 제품 아이콘 "사용")은 켬/끔 체크, 줄은 끌거나 화살표로 옮기고 기본 줄을 넘으면 켜진 칸의 모드가 바뀐다
     (손으로 쓴 섞인 모드는 넘기 전까지 그대로, 배지로 표시). 새 층은 맨 위(override). 다 끈 줄의 위치는 설정에 없어서 페이지 상태 `places` 에 둔다.
+    **페이지 스크립트를 고치면 테스트도 같이 고친다**(2026-12-03, 그 전에는 테스트가 없어 강조색 입력란이 0.2.0~1.10.0 동안 숫자 든 색을 거부했다):
+    `test/unit/themeMixerPage.test.ts` 가 스크립트를 jsdom 에서 그대로 돌려(`test/mocks/mixerPage.ts`: 클릭·입력·끌기, 타이머는 `tick`) 보내는 메시지를 보고,
+    `themeMixerPanel.test.ts` 가 그 페이지를 실제 `ThemeMixerPanel`(`test/mocks/vscode.ts` 의 `TestWebviewPanel`)에 이어 페이지가 찾는 문구·상태가 패널에 있고
+    메시지가 설정에 쓰이는지 본다. jsdom 에는 배치·`DragEvent`·실제 CSS 가 없다: 보이는 모양은 여기서 확인되지 않는다. Sonar 커버리지에 `media/` 가 들어간다.
     색·제품 아이콘 탭은 그 테마가 이 창에서 다시 쓰였으면 "창 다시 로드" 막대를 보인다(`reloadNotice.isReloadWaiting`: 알림은 얼마 뒤 알림 센터로 숨는다).
   - 다른 테마(아이콘·색·제품 아이콘)의 json 이 가리키는 파일(SVG·글꼴·`include`·`tokenColors`)은 `helpers/themePaths.resolveThemePath`
     로만 푼다: 그 테마를 기여한 확장 폴더(`extensionPath`, 설치된 테마 목록이 가짐) 밖이면 없는 파일처럼 건너뛴다(`docs/MAINTENANCE.md` 1장 규칙 2).
@@ -397,7 +401,8 @@
   마지막 GitHub Release 태그(없으면 package.json)에서 계산해 VSIX 안에만 넣고, package.json 버전은 그대로 둔다
   (원본의 v5.x 태그는 릴리스가 아니라서 무시). 이미 있는 태그(옛 `cool-icon-vscode` 의 v1.1.0~v1.3.0, 원본 v3~v5)는 쓰지 않는다:
   계산한 버전은 같은 종류로 다음 빈 번호까지 건너뛰고(1.0.0 의 minor = 1.4.0), 직접 준 버전이면 멈춘다.
-- 테스트: `test/run-unit.js` 가 esbuild 로 묶으며 `vscode` 를 `test/mocks/vscode.ts` 로 바꿔 mocha 실행.
+- 테스트: `test/run-unit.js` 가 esbuild 로 묶으며 `vscode` 를 `test/mocks/vscode.ts` 로 바꿔 mocha 실행(jsdom·resvg 는 묶지 않는다.
+  jsdom 타입은 `test/mocks/jsdom.d.ts` 의 쓰는 부분만: `@types/jsdom` 은 parse5 타입이 이 tsconfig 의 모듈 해석으로 안 풀려 `tsc --noEmit` 오류가 는다).
 - SonarQube Cloud(`WoogaJJangka_a-file-icon-vscode`)는 2026-11-21 부터 **CI 분석**(`sonar.yml`, secret `SONAR_TOKEN`, 커버리지 포함,
   게이트 실패 = 검사 실패)으로 돈다. Automatic Analysis 는 꺼 둔다(켜면 CI 스캔이 실패). 이전의 Automatic Analysis 는 실패 표시 없이
   사흘 멈춰 있었다. 설정은 `.sonarcloud.properties`(CI 가 `sonar-project.properties` 로 복사). 생성 파일·서브모듈·데이터 표는 거기서 뺀다.
