@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### Unreleased
+
+- fix: the hex field of the accent color in Mix Themes (Colors tab) took only the colors without a digit (`#abcdef`):
+  `#ff0000` or `#57965c` got a red border and nothing happened. Any `#rrggbb` color is taken now.
+- fix: a setting of the wrong type in `settings.json` no longer stops the theme from being generated. VS Code underlines
+  such a value and still gives it to the extension: a number for `activeIconPacks` or `folderTheme` ended the
+  generation with an error at every change, and an `opacity` of `-1` hid every icon. A value of the wrong type is now
+  read as not set, and `opacity` and `saturation` stay between 0 and 1.
+- fix: a name given an icon that does not exist (a typo in `filesAssociations`, `foldersAssociations` or
+  `languagesAssociations`) keeps the icon it had, instead of showing no icon at all.
+- fix: "Restore Default Configuration" turned the update notice on; it is off by default.
+
 #### 1.10.0 (2026-12-03)
 
 - feat: **Mix Themes lists the layers like resource packs** (Icons, Colors and Product icons tabs). The theme of

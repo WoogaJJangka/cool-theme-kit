@@ -437,7 +437,7 @@
     ]);
   };
 
-  const HEX_COLOR = /^#[dA-Fa-f]{6}$/;
+  const HEX_COLOR = /^#[\dA-Fa-f]{6}$/;
   /** The accent shown by the last preview message, and the timer that limits them while the color picker is dragged */
   let previewed = '';
   let previewTimer = 0;

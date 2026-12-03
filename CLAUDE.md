@@ -119,6 +119,10 @@
   `package.json` `contributes.configuration`, `package.nls.json` + `package.nls.ko.json`(한국어는 필수, 다른 언어는 없으면 영어로
   대체). 화면 문구(`src/i18n/locales/`)도 `en.json` + `ko.json`. `test/unit/korean.test.ts` 가 한국어 누락·`{{자리}}` 불일치·
   다른 언어의 남는 키를 잡는다.
+- 설정 값은 `helpers/settingValues`(`booleanValue`·`oneOf`·`numberInRange`·`stringList`·`recordValue`)로 읽는다: VS Code 는 형식이 틀린 값에
+  밑줄만 긋고 그대로 넘겨줘서, 숫자인 `activeIconPacks`·`folderTheme` 이 재생성을 멈추고 `opacity: -1` 이 SVG 에 들어갔다(2026-12-03).
+  형식이 틀리면 정하지 않은 값으로 읽는다. 연결 설정(`*Associations`)의 아이콘 이름이 번들에 없으면 그 항목만 건너뛴다
+  (`isKnownFileIcon`·`isKnownFolderIcon`, 없는 SVG 를 가리키면 아이콘이 아예 안 보인다). `settingValues.test.ts`·`configChange.test.ts`.
 - 이름 비교는 `helpers/utils.normalizeName`(NFC + 소문자, VS Code 와 같은 소문자 비교에 한글 NFD 대응)만 쓴다. `toLowerCase()` 를
   따로 쓰지 않는다.
 - 글꼴(`helpers/fonts.ts` 상수 `JETBRAINS_FONT_SETTINGS`, `services/FontCheckService.ts`): `useJetBrainsFonts` 명령이 사용자 설정

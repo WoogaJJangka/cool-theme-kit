@@ -152,10 +152,11 @@ export class IconThemeGenerator {
    */
   private generateJsonConfig() {
     // Apply filters and copy icons to dist
-    const fileIconNames = this.prepareIcons();
+    const iconNames = this.prepareIcons();
     for (const generator of [this.languageGenerator, this.fileGenerator]) {
-      generator.setFileIconNames(fileIconNames);
+      generator.setFileIconNames(iconNames.files);
     }
+    this.folderGenerator.setFolderIconNames(iconNames.folders);
 
     // Load language icons onto the config
     this.languageGenerator.loadLanguageIconAssociations();
@@ -253,10 +254,10 @@ export class IconThemeGenerator {
 
   /**
    * Apply filters to the icons and copy them to dist
-   * @returns the names of the bundled file icons, without `.svg`
+   * @returns the names of the bundled file and folder icons, without `.svg`
    * @private
    */
-  private prepareIcons(): string[] {
+  private prepareIcons(): { files: string[]; folders: string[] } {
     const iconGeneratorPath = join(this.iconGeneratorPath(), 'assets', 'icons');
 
     const filesPath = getFilesPath(iconGeneratorPath);
@@ -286,8 +287,10 @@ export class IconThemeGenerator {
     const extraFiles = existsSync(extraFilesPath) ? readdirSync(extraFilesPath) : [];
     if (extraFiles.length > 0) this.applyFiltersAndCopy(extraFilesPath, distributionFilesPath, 'files');
     // its folder icons (src/scripts/icons/folderBadges.ts), each with its expanded icon
+    const extraFoldersPath = getFoldersPath(extraPath);
+    const extraFolders = existsSync(extraFoldersPath) ? readdirSync(extraFoldersPath) : [];
     for (const [path, destination, group] of [
-      [getFoldersPath(extraPath), distributionFoldersPath, 'folders'],
+      [extraFoldersPath, distributionFoldersPath, 'folders'],
       [getFoldersOpenPath(extraPath), distributionFoldersOpenPath, 'foldersOpen'],
     ] as const) {
       if (existsSync(path)) this.applyFiltersAndCopy(path, destination, group);
@@ -295,7 +298,10 @@ export class IconThemeGenerator {
 
     this.copyCustomIcons(distributionPath);
 
-    return [...readdirSync(filesPath), ...extraFiles].map((file) => file.replace(/\.svg$/, ''));
+    return {
+      files: [...readdirSync(filesPath), ...extraFiles].map((file) => file.replace(/\.svg$/, '')),
+      folders: [...readdirSync(foldersPath), ...extraFolders].map((file) => file.replace(/\.svg$/, '')),
+    };
   }
 
   /**

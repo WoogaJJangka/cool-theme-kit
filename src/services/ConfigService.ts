@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import { EXTENSION_KEY, ICON_THEME_ID, ICON_THEME_KEY } from 'src/helpers/constants';
-import { ICON_SETTING_KEYS } from 'src/@types/config';
+import { ArrowTheme, FolderTheme, ICON_SETTING_KEYS, IconStyle } from 'src/@types/config';
+import { booleanValue, numberInRange, oneOf, recordValue, stringList, stringValue } from 'src/helpers/settingValues';
 import { isDeepEqual } from 'src/helpers/utils';
 import { isOwnIconTheme } from 'src/helpers/vscodeUtils';
 import { getDefaultConfig } from 'src/icons/configUtils';
@@ -12,7 +13,7 @@ import { ConfigurationTarget, window, workspace } from 'vscode';
 import type { ProductConfiguration } from 'src/models/ProductConfiguration';
 import type { WorkspaceConfiguration } from 'vscode';
 import type { IconConfiguration } from 'src/models/IconConfiguration';
-import type { FolderTheme, ArrowTheme, AtomConfig, IconPack, IconSettings, IconStyle, IconThemeLayer } from 'src/@types/config';
+import type { AtomConfig, IconPack, IconSettings, IconThemeLayer } from 'src/@types/config';
 import type { IconAssociations } from 'src/@types/associations';
 import type { AccentTarget } from 'src/themes/accent';
 import type { ColorThemeLayer } from 'src/themes/colorLayers';
@@ -24,7 +25,7 @@ const EMPTY_DEFAULTS: Partial<IconSettings> = {
   foldersAssociations: {},
   hideFileIcons: false,
   // the icons were flat before the glass style
-  iconStyle: 'flat' as IconStyle,
+  iconStyle: IconStyle.Flat,
   iconThemeByName: {},
   iconThemeLayers: [],
   languagesAssociations: {},
@@ -37,7 +38,7 @@ const EMPTY_DEFAULTS: Partial<IconSettings> = {
 export class ConfigService implements AtomConfig {
   // region ------------------------ Atom Config -----------------------
   get showFontMessage(): boolean {
-    return this.getConfigValue<boolean>('showFontMessage') ?? getDefaultConfig().showFontMessage;
+    return booleanValue(this.getConfigValue<unknown>('showFontMessage'), getDefaultConfig().showFontMessage);
   }
 
   set showFontMessage(v: boolean) {
@@ -45,7 +46,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get showReloadMessage(): boolean {
-    return this.getConfigValue<boolean>('showReloadMessage') ?? getDefaultConfig().showReloadMessage;
+    return booleanValue(this.getConfigValue<unknown>('showReloadMessage'), getDefaultConfig().showReloadMessage);
   }
 
   set showReloadMessage(v: boolean) {
@@ -53,7 +54,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get showUpdateMessage(): boolean {
-    return this.getConfigValue<boolean>('showUpdateMessage') ?? getDefaultConfig().showUpdateMessage;
+    return booleanValue(this.getConfigValue<unknown>('showUpdateMessage'), getDefaultConfig().showUpdateMessage);
   }
 
   set showUpdateMessage(v: boolean) {
@@ -61,7 +62,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get showWelcomeMessage(): boolean {
-    return this.getConfigValue<boolean>('showWelcomeMessage') ?? getDefaultConfig().showWelcomeMessage;
+    return booleanValue(this.getConfigValue<unknown>('showWelcomeMessage'), getDefaultConfig().showWelcomeMessage);
   }
 
   set showWelcomeMessage(v: boolean) {
@@ -69,7 +70,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get arrowTheme(): ArrowTheme {
-    return this.getConfigValue<ArrowTheme>('arrowTheme') ?? getDefaultConfig().arrowTheme;
+    return oneOf(this.getConfigValue<unknown>('arrowTheme'), Object.values(ArrowTheme), getDefaultConfig().arrowTheme);
   }
 
   set arrowTheme(v: ArrowTheme) {
@@ -77,7 +78,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get folderTheme(): FolderTheme {
-    return this.getConfigValue<FolderTheme>('folderTheme') ?? getDefaultConfig().folderTheme;
+    return oneOf(this.getConfigValue<unknown>('folderTheme'), Object.values(FolderTheme), getDefaultConfig().folderTheme);
   }
 
   set folderTheme(v: FolderTheme) {
@@ -85,7 +86,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get opacity(): number {
-    return this.getConfigValue<number>('opacity') ?? getDefaultConfig().opacity;
+    return numberInRange(this.getConfigValue<unknown>('opacity'), getDefaultConfig().opacity, 0, 1);
   }
 
   set opacity(v: number) {
@@ -93,7 +94,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get saturation(): number {
-    return this.getConfigValue<number>('saturation') ?? getDefaultConfig().saturation;
+    return numberInRange(this.getConfigValue<unknown>('saturation'), getDefaultConfig().saturation, 0, 1);
   }
 
   set saturation(v: number) {
@@ -101,9 +102,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get activeIconPacks(): IconPack[] {
-    return (
-      this.getConfigValue<IconPack[]>('activeIconPacks') ?? getDefaultConfig().activeIconPacks
-    );
+    return stringList<IconPack>(this.getConfigValue<unknown>('activeIconPacks'), getDefaultConfig().activeIconPacks);
   }
 
   set activeIconPacks(v: IconPack[]) {
@@ -155,7 +154,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get colorThemeByKey(): Record<string, string> | undefined {
-    return this.getConfigValue<Record<string, string>>('colorThemeByKey');
+    return recordValue<string>(this.getConfigValue<unknown>('colorThemeByKey'));
   }
 
   set colorThemeByKey(v) {
@@ -172,7 +171,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get productIconByName(): Record<string, string> | undefined {
-    return this.getConfigValue<Record<string, string>>('productIconByName');
+    return recordValue<string>(this.getConfigValue<unknown>('productIconByName'));
   }
 
   set productIconByName(v) {
@@ -180,7 +179,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get iconThemeByName(): Record<string, string> | undefined {
-    return this.getConfigValue<Record<string, string>>('iconThemeByName');
+    return recordValue<string>(this.getConfigValue<unknown>('iconThemeByName'));
   }
 
   set iconThemeByName(v) {
@@ -188,7 +187,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get foldersAssociations(): IconAssociations | undefined {
-    return this.getConfigValue<IconAssociations>('foldersAssociations');
+    return recordValue<string>(this.getConfigValue<unknown>('foldersAssociations'));
   }
 
   set foldersAssociations(v) {
@@ -196,7 +195,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get languagesAssociations(): IconAssociations | undefined {
-    return this.getConfigValue<IconAssociations>('languagesAssociations');
+    return recordValue<string>(this.getConfigValue<unknown>('languagesAssociations'));
   }
 
   set languagesAssociations(v) {
@@ -204,7 +203,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get filesAssociations(): IconAssociations | undefined {
-    return this.getConfigValue<IconAssociations>('filesAssociations');
+    return recordValue<string>(this.getConfigValue<unknown>('filesAssociations'));
   }
 
   set filesAssociations(v) {
@@ -212,7 +211,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get folderColor(): string {
-    return this.getConfigValue<string>('folderColor') ?? getDefaultConfig().folderColor;
+    return stringValue(this.getConfigValue<unknown>('folderColor'), getDefaultConfig().folderColor);
   }
 
   set folderColor(v: string) {
@@ -220,7 +219,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get hideFileIcons(): boolean {
-    return this.getConfigValue<boolean>('hideFileIcons') ?? getDefaultConfig().hideFileIcons;
+    return booleanValue(this.getConfigValue<unknown>('hideFileIcons'), getDefaultConfig().hideFileIcons);
   }
 
   set hideFileIcons(v: boolean) {
@@ -228,7 +227,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get iconStyle(): IconStyle {
-    return this.getConfigValue<IconStyle>('iconStyle') ?? getDefaultConfig().iconStyle;
+    return oneOf(this.getConfigValue<unknown>('iconStyle'), Object.values(IconStyle), getDefaultConfig().iconStyle);
   }
 
   set iconStyle(v: IconStyle) {
@@ -236,7 +235,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get monochrome(): boolean {
-    return this.getConfigValue<boolean>('monochrome') ?? getDefaultConfig().monochrome;
+    return booleanValue(this.getConfigValue<unknown>('monochrome'), getDefaultConfig().monochrome);
   }
 
   set monochrome(v: boolean) {
@@ -244,7 +243,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get monochromeColor(): string {
-    return this.getConfigValue<string>('monochromeColor') ?? getDefaultConfig().monochromeColor;
+    return stringValue(this.getConfigValue<unknown>('monochromeColor'), getDefaultConfig().monochromeColor);
   }
 
   set monochromeColor(v: string) {
@@ -252,7 +251,7 @@ export class ConfigService implements AtomConfig {
   }
 
   get roleMarks(): boolean {
-    return this.getConfigValue<boolean>('roleMarks') ?? getDefaultConfig().roleMarks;
+    return booleanValue(this.getConfigValue<unknown>('roleMarks'), getDefaultConfig().roleMarks);
   }
 
   set roleMarks(v: boolean) {
@@ -411,10 +410,11 @@ export class ConfigService implements AtomConfig {
     this.productIconByName = undefined;
     this.roleMarks = defaultConfig.roleMarks;
     this.saturation = defaultConfig.saturation;
-    this.showFontMessage = true;
-    this.showReloadMessage = true;
-    this.showUpdateMessage = true;
-    this.showWelcomeMessage = true;
+    this.showFontMessage = defaultConfig.showFontMessage;
+    this.showReloadMessage = defaultConfig.showReloadMessage;
+    // off by default: the update notice only shows for those who turn it on
+    this.showUpdateMessage = defaultConfig.showUpdateMessage;
+    this.showWelcomeMessage = defaultConfig.showWelcomeMessage;
 
     this.filesAssociations = undefined;
     this.foldersAssociations = undefined;
