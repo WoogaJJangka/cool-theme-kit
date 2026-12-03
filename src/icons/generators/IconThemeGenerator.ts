@@ -6,6 +6,7 @@ import { getFilesPath, getFoldersOpenPath, getFoldersPath, JSON_FILE_NAME } from
 import { findCustomIcon, findCustomOpenFolderIcon, getCustomIconName, isCustomIconPath } from 'src/helpers/customIcons';
 import { FileCopies } from 'src/helpers/fileCopies';
 import { writeFileAtomicAsync } from 'src/helpers/fsUtils';
+import { withSvgNamespace } from 'src/helpers/svgNamespace';
 import { getFileConfigHash, withDefaults } from 'src/icons/configUtils';
 import { glassIcon, glossyIcon, markedFile, tileIcon, toMetric } from 'src/icons/glass/glassIcons';
 import { ROLE_ICON_PREFIX } from 'src/icons/roles';
@@ -437,7 +438,8 @@ export class IconThemeGenerator {
    * the others, which work on any svg. The mark of a role is drawn with the style, or alone on a flat icon.
    */
   private filterSvg(content: string, glass?: Glass, role?: IconRole) {
-    let svg = content;
+    // a root without the svg namespace is not an image for VS Code
+    let svg = withSvgNamespace(content);
 
     // folder color
     svg = folderColorService.applyFolderColor(svg, this.atomConfig.folderColor);

@@ -56,6 +56,20 @@ jobs:
       - name: Unit tests 🧪
         run: bun run test:unit
 
+      # every icon of every icon style, drawn and compared with test/visual/baseline (on both systems: the same pixels)
+      - name: Icons as in the baseline 🖼
+        id: visual
+        run: bun run check:visual
+
+      # the icons that changed, drawn on a sheet for each style ("before" is empty here: the images are not in git)
+      - name: Upload the changed icons ⬆
+        if: failure() && steps.visual.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: visual-diff-${{ matrix.os }}
+          path: out/visual/diff
+          if-no-files-found: ignore
+
       # the syntax colors against the JetBrains IDE: samples split by the grammars of a real VS Code (downloaded)
       - name: Syntax colors 🎨
         if: matrix.os == 'ubuntu-latest'
