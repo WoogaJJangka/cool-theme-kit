@@ -21,6 +21,10 @@ export const initI18next = async () => {
       },
       keySeparator: '.',
       lng: getCurrentLanguage(),
+      // i18next looks a code with a region up in its canonical casing (zh-cn → zh-CN), under which there are no
+      // resources: zh-cn, zh-tw, pt-br and pt-pt showed English. Lowercase is what the keys below, the file names and
+      // VS Code (`env.language`) use, and it makes `i18next.language` lowercase too (zh-CN → zh-cn)
+      lowerCaseLng: true,
       ns: ['translation'],
       nsSeparator: false,
       resources: {
