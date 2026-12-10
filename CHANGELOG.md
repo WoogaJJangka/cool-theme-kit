@@ -33,6 +33,11 @@ All notable changes to this project will be documented in this file. Dates are d
   which has the fix of the advisory GHSA-6jcc-5g8w-32mx (`deepExtend` recursed into inherited built-ins, fixed in
   26.3.4). The extension never called the affected function (`addResourceBundle` with outside data): the messages are
   the same, the advisory is closed. i18next 27 needs Node 22 and VS Code 1.95 runs Node 20, so it stays at 26.
+- fix: with VS Code in Chinese (Simplified or Traditional) or Portuguese (Brazil or Portugal), the messages of the
+  extension (quick picks, notifications) were in English although their translations ship with it: the message
+  library looked for `zh-CN` and the translations were registered as `zh-cn`. These four languages get their texts
+  again. Like the other languages except Korean, they have the 65 texts of the original extension; the newer ones
+  (settings window, accent color, theme combinations, fonts) stay in English.
 - chore: the development dependencies `glob` and `@types/glob` are removed: no code of this repository used them, and
   `glob` 11 had an open advisory (GHSA-c6wh-w8c3-cv3g, fixed only in 14.0.6). Nothing of the extension changes: `glob`
   was never shipped.
