@@ -402,6 +402,12 @@
   재생성 실패는 `services/themeFailure.reportThemeFailure` 로만 알린다: 확장 폴더에 쓸 수 없으면(`helpers/readOnly`, 권한 오류 +
   폴더에 시험 파일을 못 만듦 — Windows 의 EPERM 은 다른 창이 연 파일 때문일 수도 있어서) 버전마다 한 번 경고, 그 밖은 오류 토스트.
   생성기는 파일 시스템 오류를 `{ cause }` 로 감싸서 코드가 남는다.
+  **rename 은 잠긴 대상에 다시 시도한다**(2026-12-10, `fsUtils` 의 `RENAME_RETRIES`·`RENAME_RETRIES_SYNC`): Windows 는 다른 프로세스가
+  연 파일(VS Code 가 방금 읽는 테마 json, 백신) 위로 rename 하면 잠깐 `EPERM`·`EACCES`·`EBUSY` 를 준다(스모크가 가끔 여기서 멈췄다).
+  이 세 코드만 10 ms 부터 두 배씩 기다리며 다시 한다: 비동기 7번(합 1.27초), 동기 4번(합 150 ms — 확장 호스트 스레드에서
+  `Atomics.wait` 로 기다리므로 늘리지 않는다). 다른 코드와 끝까지 잠긴 대상은 그대로 던진다(읽기 전용 설치 알림이 그만큼 늦을 뿐).
+  번들된 `graceful-fs` 의 rename 재시도는 콜백 API·대상이 없을 때만이라 쓰지 못한다. 실패한 재생성을 나중에 다시 돌리지는 않는다
+  (다음 설정 변경·창 시작 때 상태 비교로 다시 만든다). `fsUtils.test.ts`, 스모크의 "while a reader has its json open" 단계.
 - 엔진 하한 `^1.95.0` 은 `@types/vscode ~1.95.0` 로 타입이 지키고, `test/smoke`(`@vscode/test-electron`, 확장 사본 + 빈 프로필)로
   1.95.0·stable 에서 실제로 돌려 확인한다. VS Code 1.95 의 Node 는 20 이라 Node 22 전용 API(`Set.prototype.union` 등)는 쓰지 않는다.
 - **유지보수 지침(보안·다른 확장과의 호환·메모리)은 `docs/MAINTENANCE.md`**: 규칙, 자동 검사, 예산, 주기 점검, 점검 결과(후속 과제).
