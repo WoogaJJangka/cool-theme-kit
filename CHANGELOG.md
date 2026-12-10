@@ -21,6 +21,11 @@ All notable changes to this project will be documented in this file. Dates are d
   with **Apply**.
 - chore: the extension is listed as **Cool Theme Kit** again, without "(JetBrains Look)", the name it had while the
   Marketplace held the name of the removed extension.
+- fix: on Windows a change of a setting sometimes ended with "Failed to create icon file: EPERM: operation not
+  permitted, rename …" and the theme stayed as it was until the next change: the generated theme file was open in
+  another process (VS Code reading it, the antivirus) at the moment its new content was moved over it. The move is now
+  tried again for a moment (up to 1.3 seconds for the icon theme, 0.15 seconds for the few files written at once)
+  before the error is shown.
 - fix: the hex field of the accent color in Mix Themes (Colors tab) took only the colors without a digit (`#abcdef`):
   `#ff0000` or `#57965c` got a red border and nothing happened. Any `#rrggbb` color is taken now.
 - fix: a setting of the wrong type in `settings.json` no longer stops the theme from being generated. VS Code underlines

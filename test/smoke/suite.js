@@ -4,7 +4,7 @@
  * mixing of the themes of other installed extensions.
  */
 const assert = require('node:assert/strict');
-const { existsSync, readdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { closeSync, existsSync, openSync, readdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { monitorEventLoopDelay } = require('node:perf_hooks');
 const { setFlagsFromString } = require('node:v8');
@@ -166,6 +166,29 @@ exports.run = async () => {
     await settings().update('opacity', undefined, vscode.ConfigurationTarget.Global);
     await settings().update('accentColor', undefined, vscode.ConfigurationTarget.Global);
     await waitFor('the default icon theme', () => iconTheme().atomConfig?.opacity === 1, REGENERATE_TIMEOUT);
+  });
+
+  await step('regenerates the icon theme while a reader has its json open for a moment', async () => {
+    // Windows refuses a rename over an open file (EPERM): VS Code reading the theme it was just told about, the
+    // antivirus. The regeneration ended there with an error; elsewhere the rename works at once.
+    const name = `${KEY}-icon-theme.json`;
+    const reader = openSync(join(distribution, name), 'r');
+    try {
+      await settings().update('roleMarks', false, vscode.ConfigurationTarget.Global);
+      // the new json waits next to the theme while the rename is tried again
+      const waiting = () => readdirSync(distribution).some((file) => file.startsWith(`${name}.`) && file.endsWith('.tmp'));
+      const end = Date.now() + REGENERATE_TIMEOUT;
+      while (!waiting() && tryReadJson(join(distribution, name))?.atomConfig?.roleMarks !== false && Date.now() < end) await sleep(10);
+      await sleep(100);
+    } finally {
+      closeSync(reader);
+    }
+    await waitFor('the icon theme without role marks', () => iconTheme().atomConfig?.roleMarks === false, REGENERATE_TIMEOUT);
+    await settings().update('roleMarks', undefined, vscode.ConfigurationTarget.Global);
+    await waitFor('the icon theme with role marks', () => iconTheme().atomConfig?.roleMarks === true, REGENERATE_TIMEOUT);
+
+    // the few synchronous writes (color themes, fonts) wait on this thread before they try again: it must be allowed here
+    assert.equal(Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1), 'timed-out');
   });
 
   // The accent picker shows each accent at once through the user settings `workbench.colorCustomizations`

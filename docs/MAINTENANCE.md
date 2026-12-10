@@ -71,7 +71,9 @@ Cool Theme Kit 을 고칠 때 지키는 규칙과, 그 규칙을 지키는지 �
      밖으로 나가는 경로는 없는 파일처럼 건너뛴다: 테마는 섞이고 그 아이콘·글꼴·`include` 만 빠진다(제품 아이콘은 그 글꼴을
      쓰는 아이콘도 빠짐). 다른 테마 경로를 읽는 곳을 새로 만들면 이 helper 를 쓰고 `test/unit/themePaths.test.ts` 에 경우를 더한다.
 3. **파일 쓰기**: `dist/` 쓰기는 `helpers/fsUtils.writeFileAtomic`·`writeFileAtomicAsync`(아이콘은 `helpers/fileCopies.FileCopies`) 만. 파일 이름은 해시·정규화한 이름만 쓰고, 다른 테마나
-   설정에서 온 문자열을 그대로 경로 조각으로 쓰지 않는다.
+   설정에서 온 문자열을 그대로 경로 조각으로 쓰지 않는다. 두 함수는 잠긴 대상(Windows 에서 다른 프로세스가 연 파일: `EPERM`·`EACCES`·`EBUSY`)
+   위로의 rename 을 잠깐 다시 시도한다: 비동기는 합 1.27초, 동기는 확장 호스트를 막으므로 합 150 ms 까지만(3장 규칙 2). 그 뒤에도
+   실패하면 예전처럼 던져서 `reportThemeFailure` 가 알린다.
 4. **경로를 받는 설정**: 새 설정이 파일 경로·명령·URL 을 받으면 `package.json` 의
    `capabilities.untrustedWorkspaces.restrictedConfigurations` 에 넣을지 같은 PR 에서 정한다.
 5. **네트워크·개인정보**: 확장은 실행 중 네트워크 요청을 하지 않고 텔레메트리도 없다. 바꾸려면 이 문서를 먼저 고치고,
