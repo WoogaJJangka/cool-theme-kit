@@ -17,7 +17,7 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
 | 파일·폴더 아이콘(유리 스타일, 역할 표시, 흔한 이름, 예외) | **Cool Theme Kit** (어떤 이름에 어떤 아이콘인지는 PyCharm + Atom Material Icons) | 생성기가 `dist/` 에 만든다 | `gradlew syncIcons` 가 `dist/` 를 복사(`src/main/resources/coolicons/`) | 여기서 고침 → `bun run build` → 플러그인에서 `syncIcons` → 두 저장소 다 커밋 |
 | 이름 맞추기 | VS Code 아이콘 테마 규칙 | VS Code | `CoolIcons`(파일 이름 → 긴 확장자부터 → 언어 → 기본, NFC + 소문자. JetBrains 언어 id 는 VS Code id 로 옮기고 없으면 기반 언어로) | 규칙을 바꾸면 양쪽 코드와 테스트를 같이 |
 | 펼친 폴더 | VS Code `folderNamesExpanded` | VS Code | `CoolFolderIcon`(트리가 그리는 행이 펼쳐졌으면 열린 폴더) | `syncIcons` 가 함께 복사 |
-| 아이콘 연결(`filesAssociations` 등) | Cool Theme Kit 생성기(`FileJsonGenerator` 등) | 테마를 다시 만든다 | `CoolAssociations` | 규칙을 바꾸면 `export:jetbrains-icons` 의 예시와 `CoolAssociationsParityTest` 를 같이 |
+| 아이콘 연결(`filesAssociations` 등) | Cool Theme Kit 생성기(`FileJsonGenerator` 등) | 테마를 다시 만든다 | `CoolAssociations`(없는 아이콘 이름·없는 SVG 는 양쪽 다 무시, #112) | 규칙을 바꾸면 `export:jetbrains-icons` 의 예시와 `CoolAssociationsParityTest` 를 같이 |
 | 아이콘 색(`folderColor`·`monochrome`·`opacity`·`saturation`) | Cool Theme Kit `filterSvg`(`MonochromeService` 등) | 아이콘을 다시 쓴다 | `CoolIconFilters`(포팅, 시스템 폴더에 다시 쓴 아이콘) | 규칙을 바꾸면 `export:jetbrains-icons` 의 `filters.json` → `CoolIconFiltersTest` |
 | 모르는 이름(`iconThemeLayers`, 기본 Material Icon Theme) | **Material Icon Theme** + Cool Theme Kit `ThemeLayerGenerator`(fill) | 설치된 테마를 섞는다 | `export:jetbrains-icons` 가 이 PC VS Code 의 Material Icon Theme 으로 섞은 테마를 `syncIcons` 가 복사(`coolicons*/layers/`, 라이선스 포함), 설정에서 끌 수 있다 | Material Icon Theme 이 바뀌면 다시 내보내기 → `syncIcons` |
 | 아이콘 팩(`activeIconPacks`, 기본 angular2·nest·next·ngrx·pycharm·rails·recoil·redux·tests) | Cool Theme Kit 생성기(아이콘의 `enabledFor`, PyCharm 팩) | 테마를 다시 만든다 | `CoolIcons`: 팩에 따라 바뀌는 이름마다 그 이름이 기대는 몇 개 팩의 모든 조합에서 VS Code 가 주는 아이콘(`export:jetbrains-icons` 의 `packs/`, 층과 역할 표시까지) | 생성기를 바꾸면 다시 내보내기 → `syncIcons` → `CoolIconPacksTest`(다른 조합 표본·모든 팩·팩 없음) |
@@ -45,8 +45,6 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
 - 추적 안 된 파일(git `U`)의 색: JetBrains 는 빨강(`FILESTATUS_UNKNOWN`)이고 오류가 있는 파일은 이름에 물결 밑줄을 긋는다.
   VS Code 탐색기는 밑줄을 못 그어서 오류 파일도 글자색(`list.errorForeground`, 같은 빨강)으로 칠한다 → 둘이 구별되지 않아
   VS Code 는 추적 안 된 파일을 파일 상태의 보라(`FILESTATUS_MERGED`, 어두운 #cf84cf·밝은 #643cb8)로 칠한다(사용자 결정 2026-11-29).
-- 없는 아이콘을 가리키는 연결: VS Code 는 `filesAssociations` 등의 값이 번들 아이콘도 있는 SVG 도 아니면 빈 아이콘을 그리고,
-  플러그인은 그 연결을 무시해 원래 아이콘을 둔다(잘못 쓴 설정을 빈칸으로 보여 줄 이유가 없다).
 
 ## 아직 다른 것 (할 일 후보)
 
@@ -56,7 +54,7 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
    플러그인에도 같은 이름으로 있다(2026-11-27. 평면 아이콘과 연결 검사용 테마는 `bun run export:jetbrains-icons` →
    `out/jetbrains-icons/`, 플러그인 `syncIcons` 가 가져감). 아이콘 색과 Material Icon Theme 층도 위 표로 옮겼다. `folderTheme`·
    `hideFileIcons` 도 같고, 플러그인 설정 화면의 "Import from VS Code" 가 VS Code `settings.json` 의 `a-file-icon-vscode.*` 를 한 번에
-   가져온다. 2026-11-29 부터 `activeIconPacks` 도 같고(위 표), "이 파일 따라가기" 를 켜면 그 `settings.json` 이 바뀔 때마다
+   가져온다(형식이 틀린 값은 양쪽 다 그 설정의 기본값, `opacity`·`saturation` 은 0~1. #112, 플러그인 `CoolVsCodeSettings`). 2026-11-29 부터 `activeIconPacks` 도 같고(위 표), "이 파일 따라가기" 를 켜면 그 `settings.json` 이 바뀔 때마다
    플러그인이 따라간다(프로젝트를 열 때, IDE 로 돌아올 때, 2초마다 파일의 시각·크기를 본다). Cool Theme Kit 명령이 아이콘 설정을
    쓰는 작업 영역 설정(열린 폴더의 `.vscode/settings.json`)도 VS Code 처럼 그 프로젝트에서는 위에 놓인다(객체는 키별로 합침, 강조색은
    IDE 에 테마가 하나라 사용자 설정 것만). 남은 것은 층의 세부(`iconThemeByName`, override 모드, 다른 테마), 연결로 생긴 역할 표시
