@@ -23,11 +23,19 @@
  *   packs. `samples` are themes of other choices, to check that; `all-<style>/` and `none-<style>/` are every pack and
  *   no pack in each style, with their icons (those of any choice of packs). See `exportPacks`.
  *
- * Usage: bun run export:jetbrains-icons (before `gradlew syncIcons` in the plugin)
+ * - `languages.json`: the language VS Code gives each file name and extension in that profile (the languages its
+ *   extensions declare): a file the IDE has no language for gets the icon of the language VS Code gives it.
+ * - `vscode-profile.txt`: the VS Code profile the layers were read for (`VSCODE_PROFILE`, empty for the default profile).
+ *   A profile has its own extensions and turns some off: Copilot Chat, which declares `.copilotmd` a Markdown file, is
+ *   off in the profiles of this computer (`chat.disableAIFeatures`), so VS Code there leaves Material's icon for it in
+ *   the theme. The plugin checks it reads the profile it is set to (`vscodeProfile` of its `gradle.properties`).
+ *
+ * Usage: VSCODE_PROFILE=<profile name> bun run export:jetbrains-icons (before `gradlew syncIcons` in the plugin)
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { IconPack, IconStyle } from 'src/@types/config';
 import { PYTHON_FILE } from 'src/helpers/constants';
 import { normalizeLayers } from 'src/helpers/themeLayers';
@@ -87,7 +95,65 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item):
  * extensions and VS Code itself declare (`findLayerThemes`, `getLanguageLookup`). Read from this computer's VS Code
  * (`VSCODE_EXTENSIONS` and `VSCODE_BUILTIN_EXTENSIONS` override the folders); none when the theme is not installed.
  */
-const findLayers = (): ThemeLayers | undefined => {
+/** The folder of the user data of VS Code (`settings.json`, the profiles) */
+const VSCODE_USER =
+  process.env.VSCODE_USER ??
+  (process.platform === 'win32'
+    ? join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'Code', 'User')
+    : (process.platform === 'darwin'
+      ? join(homedir(), 'Library', 'Application Support', 'Code', 'User')
+      : join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'Code', 'User')));
+
+/** The VS Code profile to read the extensions of: its name in the Profiles editor (`VSCODE_PROFILE`), or the default */
+const PROFILE_NAME = process.env.VSCODE_PROFILE?.trim() ?? '';
+
+type Profile = {
+  /** The extension folders the profile has installed, or undefined for all of them (the default profile) */
+  extensions?: string[];
+  /** The ids (`publisher.name`, lower case) of the extensions the profile turns off, built-in ones too */
+  disabled: Set<string>;
+};
+
+/** The extensions a profile turns off: `extensionsIdentifiers/disabled` of its global state */
+const disabledIn = (folder: string): Set<string> => {
+  const file = join(folder, 'globalStorage', 'state.vscdb');
+  if (!existsSync(file)) return new Set();
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    const row = database.prepare("SELECT value FROM ItemTable WHERE key = 'extensionsIdentifiers/disabled'").get() as { value?: string } | undefined;
+    const ids = row?.value ? (JSON.parse(row.value) as Array<{ id?: unknown }>) : [];
+    return new Set(ids.map(({ id }) => (typeof id === 'string' ? id.toLowerCase() : '')).filter(Boolean));
+  } finally {
+    database.close();
+  }
+};
+
+/**
+ * The extensions of the profile `PROFILE_NAME`, as VS Code loads them in its windows: a profile that does not share the
+ * extensions of the default one lists its own (`profiles/<folder>/extensions.json`), and each profile turns some off.
+ */
+const findProfile = (): Profile => {
+  if (!PROFILE_NAME) return { disabled: disabledIn(VSCODE_USER) };
+  const storage = JSON.parse(readFileSync(join(VSCODE_USER, 'globalStorage', 'storage.json'), 'utf8')) as {
+    userDataProfiles?: Array<{ location?: string; name?: string; useDefaultFlags?: Record<string, boolean> }>;
+  };
+  const profile = storage.userDataProfiles?.find(({ location, name }) => name === PROFILE_NAME || location === PROFILE_NAME);
+  if (!profile?.location) {
+    const names = (storage.userDataProfiles ?? []).map(({ name }) => name).join(', ');
+    throw new Error(`no VS Code profile ${PROFILE_NAME} (VSCODE_PROFILE): the profiles are ${names}`);
+  }
+  const folder = join(VSCODE_USER, 'profiles', profile.location);
+  const disabled = disabledIn(profile.useDefaultFlags?.globalState ? VSCODE_USER : folder);
+  if (profile.useDefaultFlags?.extensions) return { disabled };
+  const installed = JSON.parse(readFileSync(join(folder, 'extensions.json'), 'utf8')) as Array<{ location?: { fsPath?: string; path?: string } }>;
+  const extensions = installed
+    .map(({ location }) => location?.fsPath ?? (location?.path ? decodeURIComponent(location.path.replace(/^\/([a-zA-Z]:)/, '$1')) : undefined))
+    .filter((path): path is string => path !== undefined);
+  return { disabled, extensions };
+};
+
+/** The layers of the default settings, and the languages a window of the profile knows (whether or not it has layers) */
+const findLayers = (): { layers?: ThemeLayers; languages: LanguageLookup } => {
   const userExtensions = process.env.VSCODE_EXTENSIONS ?? join(homedir(), '.vscode', 'extensions');
   const builtinRoot = join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Microsoft VS Code');
   const builtinExtensions = process.env.VSCODE_BUILTIN_EXTENSIONS ?? [join(builtinRoot, 'resources', 'app', 'extensions'),
@@ -104,7 +170,15 @@ const findLayers = (): ThemeLayers | undefined => {
       return;
     }
   };
-  const extensions = [...folders(builtinExtensions), ...folders(userExtensions)];
+  const profile = findProfile();
+  const extensionId = (folder: string) => {
+    const manifest = packageOf(folder) as { name?: string; publisher?: string } | undefined;
+    return `${manifest?.publisher ?? ''}.${manifest?.name ?? ''}`.toLowerCase();
+  };
+  // what a window of the profile loads: its extensions, without those it turns off
+  const extensions = [...folders(builtinExtensions), ...(profile.extensions ?? folders(userExtensions))].filter(
+    (folder) => !profile.disabled.has(extensionId(folder)),
+  );
 
   const themes: LayerTheme[] = [];
   for (const { theme: id } of normalizeLayers(getDefaultConfig().iconThemeLayers)) {
@@ -115,11 +189,6 @@ const findLayers = (): ThemeLayers | undefined => {
       themes.push({ extensionPath: folder, id, path: join(folder, theme.path), stamp: `${manifest?.version ?? ''}` });
     }
   }
-  if (themes.length === 0) {
-    console.warn(`no theme of iconThemeLayers installed in ${userExtensions}: the themes are written without layers`);
-    return undefined;
-  }
-
   const languages: LanguageLookup = { extensions: {}, fileNames: {} };
   for (const folder of extensions) {
     for (const language of packageOf(folder)?.contributes?.languages ?? []) {
@@ -128,11 +197,15 @@ const findLayers = (): ThemeLayers | undefined => {
       for (const name of strings(language.filenames)) languages.fileNames[name.toLowerCase()] = language.id;
     }
   }
-  console.log(`layers: ${themes.map((theme) => `${theme.id} ${theme.stamp}`).join(', ')}`);
-  return { languages, themes };
+  if (themes.length === 0) {
+    console.warn(`no theme of iconThemeLayers installed in ${userExtensions}: the themes are written without layers`);
+    return { languages };
+  }
+  console.log(`layers: ${themes.map((theme) => `${theme.id} ${theme.stamp}`).join(', ')}, VS Code profile ${PROFILE_NAME || '(default)'}`);
+  return { languages, layers: { languages, themes } };
 };
 
-const LAYERS = findLayers();
+const { languages: LANGUAGE_LOOKUP, layers: LAYERS } = findLayers();
 
 /** A theme of the settings, written to `out/jetbrains-icons/<name>/`; `layers`: mixed with the other themes as by default */
 const generate = async (name: string, config: Partial<AtomConfig>, layers?: ThemeLayers) => {
@@ -222,6 +295,9 @@ const run = async () => {
   await generate('no-role-marks', { roleMarks: false });
   for (const group of ['files', 'folders', 'foldersOpen']) rmSync(join(OUTPUT, 'no-role-marks', group), { force: true, recursive: true });
   const roleNames = ROLE_NAMES.flatMap(({ fileNames, role }) => fileNames.map((name) => ({ name: normalizeName(name), role })));
+  writeFileSync(join(OUTPUT, 'vscode-profile.txt'), `${PROFILE_NAME}\n`);
+  // the language VS Code gives a file name, for the files the IDE knows no language of (`.compute` is HLSL)
+  writeFileSync(join(OUTPUT, 'languages.json'), `${JSON.stringify(LANGUAGE_LOOKUP, undefined, 2)}\n`);
   writeFileSync(join(OUTPUT, 'role-names.json'), `${JSON.stringify(roleNames, undefined, 2)}\n`);
 
   const theme = await generate('associations', ASSOCIATIONS);
