@@ -44,22 +44,47 @@ const LOCAL_REFERENCE = /^url\(#[\w-]+\)$/;
 const SVG_TEXT =
   /^(?:[\t\n\r ]|<!--(?:[\w\t\n\r ,./:`]|-[\w\t\n\r ,./:`])*-->|<\/[A-Za-z]+[\t\n\r ]*>|<[A-Za-z]+(?:[\t\n\r ]+[A-Za-z][\w:-]*="[\w\t\n\r #%(),./:+-]*")*[\t\n\r ]*\/?>)*$/;
 
-// The tags of a text that is SVG_TEXT: a `<` followed by a letter or a `/` is nowhere else, a `>` only ends a tag or a comment
-const TAG = /<(\/?)([A-Za-z]+)([^<>]*?)(\/?)>/g;
-const ATTRIBUTE = /([A-Za-z][\w:-]*)="([^"]*)"/g;
+const LETTER = /^[A-Za-z]$/;
+const NAME_CHARACTER = /^[\w:-]$/;
 
 type Tag = { attributes: Map<string, string>; closes: boolean; name: string; opens: boolean };
 
-/** The tags of a text that passed {@link SVG_TEXT}, in order */
-const tagsOf = (svg: string): Tag[] =>
-  [...svg.matchAll(TAG)].map(([, slash, name, inside, closed]) => {
-    const attributes = new Map<string, string>();
-    for (const [, attribute, value] of inside.matchAll(ATTRIBUTE)) {
-      if (attributes.has(attribute)) throw new Error(`<${name}> has the attribute ${attribute} twice`);
-      attributes.set(attribute, value);
-    }
-    return { attributes, closes: slash === '/' || closed === '/', name, opens: slash !== '/' };
-  });
+/**
+ * The attributes of a tag that passed {@link SVG_TEXT}: every `=` there is `name="value"`, and a value has no `=` or `"`.
+ * Read with a loop: an expression that takes a name and then the sign backtracks over a long run of letters (S8786).
+ */
+const attributesOf = (name: string, inside: string): Map<string, string> => {
+  const attributes = new Map<string, string>();
+  let sign = inside.indexOf('=');
+  while (sign !== -1) {
+    let start = sign;
+    while (start > 0 && NAME_CHARACTER.test(inside[start - 1])) start--;
+    const attribute = inside.slice(start, sign);
+    const end = inside.indexOf('"', sign + 2);
+    if (attributes.has(attribute)) throw new Error(`<${name}> has the attribute ${attribute} twice`);
+    attributes.set(attribute, inside.slice(sign + 2, end));
+    sign = inside.indexOf('=', end + 1);
+  }
+  return attributes;
+};
+
+/**
+ * The tags of a text that passed {@link SVG_TEXT}, in order. There a `<` starts a tag or a comment, a comment has no
+ * `<` or `>` inside, and a tag ends at the first `>`. Read with a loop for the same reason as {@link attributesOf}.
+ */
+const tagsOf = (svg: string): Tag[] => {
+  const tags: Tag[] = [];
+  for (let at = svg.indexOf('<'); at !== -1; at = svg.indexOf('<', at + 1)) {
+    if (svg[at + 1] === '!') continue;
+    const closing = svg[at + 1] === '/';
+    const body = svg.slice(closing ? at + 2 : at + 1, svg.indexOf('>', at));
+    let nameEnd = 0;
+    while (nameEnd < body.length && LETTER.test(body[nameEnd])) nameEnd++;
+    const name = body.slice(0, nameEnd);
+    tags.push({ attributes: attributesOf(name, body.slice(nameEnd)), closes: closing || body.endsWith('/'), name, opens: !closing });
+  }
+  return tags;
+};
 
 const checkAttributes = ({ attributes, name }: Tag) => {
   for (const [attribute, value] of attributes) {
