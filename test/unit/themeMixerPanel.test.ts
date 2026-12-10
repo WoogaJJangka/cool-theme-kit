@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizeLayers } from 'src/helpers/themeLayers';
+import { EDITOR_FONT_FAMILY, UI_FONT_FAMILY } from 'src/helpers/fonts';
 import { initI18next } from 'src/i18n/i18next';
 import { ThemeMixerPanel } from 'src/panels/ThemeMixerPanel';
 import { normalizeProductLayers } from 'src/productIcons/productIconLayers';
@@ -15,6 +16,7 @@ import { normalizeColorLayers } from 'src/themes/colorLayers';
 import { MixerPage } from '../mocks/mixerPage';
 import { testState, workspace } from '../mocks/vscode';
 
+import type { SettingsPage } from 'src/panels/ThemeMixerPanel';
 import type { ExtensionContext } from 'vscode';
 import type { MixerState } from '../mocks/mixerPage';
 import type { TestWebviewPanel } from '../mocks/vscode';
@@ -67,9 +69,9 @@ describe('the theme mixer: the page with its panel', () => {
     },
   } as unknown as ExtensionContext;
 
-  /** Open the panel on a tab and load its page: the page asks for its state and gets it */
-  const open = async (tab: 'colors' | 'icons' | 'product' = 'icons') => {
-    ThemeMixerPanel.show(context, tab);
+  /** Open the panel on a page and load it: the page asks for its state and gets it */
+  const open = async (on: SettingsPage = 'icons') => {
+    ThemeMixerPanel.show(context, on);
     panel = testState.webviewPanels.at(-1) as TestWebviewPanel;
     page = new MixerPage();
     delivered = 0;
@@ -90,6 +92,8 @@ describe('the theme mixer: the page with its panel', () => {
 
   const state = () => (panel.posted.filter((message) => (message as { type: string }).type === 'state').at(-1) as { state: MixerState }).state;
 
+  const nav = (label: string) => page.button(label, page.one('nav'));
+
   const layerNames = (section: string) =>
     page.all('table.packs tbody tr', page.section(section)).map((tr) => (tr.classList.contains('base') ? '*' : tr.querySelector('td span:nth-child(2)')?.textContent));
 
@@ -104,9 +108,11 @@ describe('the theme mixer: the page with its panel', () => {
   });
 
   beforeEach(() => {
+    testState.answers = [];
     testState.config = {};
     testState.executed = [];
     testState.extensionPath = root;
+    testState.sections = new Set();
     testState.extensions = [otherThemes(folder)];
     testState.webviewPanels = [];
     globalState.clear();
@@ -144,19 +150,20 @@ describe('the theme mixer: the page with its panel', () => {
       assert.deepEqual((panel.options.localResourceRoots as Array<{ fsPath: string }>).map((uri) => uri.fsPath).sort(), [root, folder].sort());
     });
 
-    it('opens the page on the tab asked for, and moves the open page to another one', async () => {
+    it('opens on the page asked for, and moves the open window to another one', async () => {
       await open('colors');
-      assert.equal(page.one('.tab.selected').textContent, english.tabColors);
+      assert.equal(panel.title, english.title);
+      assert.equal(page.one('h1').textContent, english.pageColors);
 
       ThemeMixerPanel.show(context, 'product');
       assert.equal(testState.webviewPanels.length, 1);
       assert.equal(panel.revealed, 1);
-      assert.equal(page.one('.tab.selected').textContent, english.tabProduct);
+      assert.equal(page.one('h1').textContent, english.pageProduct);
     });
 
-    it('gives a page loaded again its state, and its tab only when another one was asked for meanwhile', async () => {
+    it('gives a page loaded again its state, and its page only when another one was asked for meanwhile', async () => {
       await open('colors');
-      page.click(page.button(english.tabProduct));
+      nav(english.pageProduct).click();
 
       // hidden: VS Code drops the page, and loads it again when the panel is shown
       const saved = page.saved;
@@ -164,7 +171,7 @@ describe('the theme mixer: the page with its panel', () => {
       page = new MixerPage(saved);
       delivered = 0;
       await deliver();
-      assert.equal(page.one('.tab.selected').textContent, english.tabProduct);
+      assert.equal(page.one('h1').textContent, english.pageProduct);
 
       panel.visible = false;
       ThemeMixerPanel.show(context, 'icons');
@@ -172,7 +179,7 @@ describe('the theme mixer: the page with its panel', () => {
       page = new MixerPage(saved);
       delivered = 0;
       await deliver();
-      assert.equal(page.one('.tab.selected').textContent, english.tabIcons);
+      assert.equal(page.one('h1').textContent, english.pageIcons);
     });
   });
 
@@ -185,6 +192,10 @@ describe('the theme mixer: the page with its panel', () => {
         // the keys the page builds: the modes, the kinds of Cool Islands a layer applies to, the kinds of the color themes
         ...['modeFill', 'modeOverride', 'dark', 'light'],
         ...[...script.matchAll(/: '(apply[A-Z]\w+)'/g)].map((match) => match[1]),
+        // the warnings of the pages, the state of a part of the kit, the notices
+        ...[...script.matchAll(/warning\(state\.\w+, '(\w+)'\)/g)].map((match) => match[1]),
+        ...['inUse', 'notInUse'],
+        ...[...script.matchAll(/'(notice[A-Z]\w+)'/g)].map((match) => match[1]),
         ...state().colors.accentTargetChoices.map((choice) => choice.label),
       ]);
       assert.ok(asked.size > 60, `only ${asked.size} strings found in the script`);
@@ -196,16 +207,32 @@ describe('the theme mixer: the page with its panel', () => {
       }
     });
 
-    it('draws the three tabs: no key instead of a text, nothing undefined', async () => {
-      await open();
+    it('draws every page: no key instead of a text, nothing undefined', async () => {
+      await open('overview');
 
-      for (const tab of [english.tabIcons, english.tabColors, english.tabProduct]) {
-        page.click(page.button(tab));
+      const labels = [english.pageOverview, english.pageGeneral, english.pageAccent, english.pageColors, english.pageIcons, english.pageProduct];
+      assert.deepEqual(page.all('.nav-item').map((item) => item.textContent), labels);
+      for (const label of labels) {
+        page.click(nav(label));
+        assert.equal(page.one('h1').textContent, label);
         const text = page.app.textContent ?? '';
-        assert.doesNotMatch(text, /undefined|\[object |themeMixer\./, tab);
-        assert.ok(page.all('section').length >= 3, tab);
-        for (const title of page.all('section h2')) assert.ok(Object.values(english).includes(title.textContent ?? ''), `${tab}: ${title.textContent}`);
+        assert.doesNotMatch(text, /undefined|\[object |themeMixer\./, label);
+        assert.ok(page.all('section').length > 0, label);
+        for (const title of page.all('section h2')) assert.ok(Object.values(english).includes(title.textContent ?? ''), `${label}: ${title.textContent}`);
       }
+    });
+
+    it('shows on the overview the parts of the kit in use, the JetBrains fonts too', async () => {
+      testState.sections = new Set(['editor', 'markdown.preview', 'workbench']);
+      testState.config = { 'workbench.colorTheme': 'Cool Islands Dark' };
+      await open('overview');
+      const status = () => page.all('.card .status').map((item) => item.textContent);
+      assert.deepEqual(status(), [english.notInUse, english.inUse, english.notInUse, english.notInUse]);
+
+      testState.config['editor.fontFamily'] = EDITOR_FONT_FAMILY;
+      testState.config['markdown.preview.fontFamily'] = UI_FONT_FAMILY;
+      await applied();
+      assert.deepEqual(status(), [english.notInUse, english.inUse, english.notInUse, english.inUse]);
     });
 
     it('shows the icons of this theme and of the other themes for the sample names', async () => {
@@ -220,17 +247,18 @@ describe('the theme mixer: the page with its panel', () => {
       assert.ok(page.one('table.packs .badge:not(.base)').textContent === english.notInstalled);
     });
 
-    it('shows the accent presets, the colors of Cool Islands and its code on the colors tab', async () => {
-      await open('colors');
-
+    it('shows the accent presets, then the colors of Cool Islands and its code on the page of the color themes', async () => {
+      await open('accent');
       assert.equal(page.all('.accent .swatch').length, ACCENT_PRESETS.length);
+
+      page.click(nav(english.pageColors));
       assert.deepEqual(page.all('table.preview.colors thead th').map((cell) => cell.textContent), ['', english.result, english.base]);
       assert.match(page.one('table.preview.colors pre.code').textContent ?? '', /def total\(self, count: int\)/);
       assert.match(page.one('table.preview.colors .hex').textContent ?? '', /^#[\da-f]{6,8}$/);
       assert.deepEqual(page.all<HTMLOptionElement>('.add option', page.section(english.colorLayers)).map((option) => option.textContent), [`Other Dark (${english.dark})`]);
     });
 
-    it('shows the glyphs of Cool Islands Icons with their font on the product icons tab', async () => {
+    it('shows the glyphs of Cool Islands Icons with their font on the page of the product icons', async () => {
       await open('product');
 
       const glyph = page.one('table.preview td.result .icon.glyph.product');
@@ -314,7 +342,7 @@ describe('the theme mixer: the page with its panel', () => {
     });
 
     it('writes the accent color typed and the parts it also paints', async () => {
-      await open('colors');
+      await open('accent');
 
       page.type(page.one<HTMLInputElement>('input.accent-hex'), '#FF0000', true);
       page.setChecked(page.all<HTMLInputElement>('.accent-target input')[2], true);
@@ -366,12 +394,75 @@ describe('the theme mixer: the page with its panel', () => {
     });
 
     it('runs the commands of its buttons', async () => {
-      await open();
+      await open('overview');
 
       page.click(page.button(english.presets));
+      page.click(page.button(english.useDark));
+      page.click(page.button(english.useFonts));
+      page.click(nav(english.pageGeneral));
+      page.click(page.button(english.copyDiagnostics));
       await deliver();
 
-      assert.deepEqual(testState.executed, [['a-file-icon-vscode.choosePreset']]);
+      assert.deepEqual(testState.executed, [
+        ['a-file-icon-vscode.choosePreset'],
+        ['a-file-icon-vscode.useTheme', 'dark'],
+        ['a-file-icon-vscode.useJetBrainsFonts'],
+        ['a-file-icon-vscode.copyDiagnostics'],
+      ]);
+    });
+
+    it('runs only its own commands, with the arguments they take', async () => {
+      await open();
+      for (const message of [
+        { command: 'workbench.action.reloadWindow', type: 'run' },
+        { argument: 'evil', command: 'useTheme', type: 'run' },
+        { argument: ['dark'], command: 'useTheme', type: 'run' },
+        { command: 'toString', type: 'run' },
+        { command: 42, type: 'run' },
+      ]) await panel.receive(message);
+
+      assert.deepEqual(testState.executed, []);
+    });
+
+    it('restores the defaults only once the user says so', async () => {
+      await open('general');
+
+      page.click(page.button(english.restoreDefaults));
+      await deliver();
+      assert.deepEqual(testState.executed, []);
+      assert.equal(testState.messages.at(-1)?.text, english.restoreDefaultsQuestion);
+
+      testState.answers = [english.restoreDefaults];
+      page.click(page.button(english.restoreDefaults));
+      await deliver();
+      assert.deepEqual(testState.executed, [['a-file-icon-vscode.restoreDefaultConfig']]);
+    });
+
+    it('writes the notices turned on and off, and nothing else', async () => {
+      await open('general');
+      const boxes = () => page.all<HTMLInputElement>('.check input');
+      assert.deepEqual(boxes().map((box) => box.checked), [true, false, true, true]);
+
+      page.setChecked(boxes()[1], true);
+      page.setChecked(boxes()[0], false);
+      await applied();
+      assert.equal(configService.showUpdateMessage, true);
+      assert.equal(configService.showWelcomeMessage, false);
+      assert.deepEqual(boxes().map((box) => box.checked), [false, true, true, true]);
+
+      await panel.receive({ key: 'opacity', on: false, type: 'notice' });
+      await panel.receive({ key: 'showReloadMessage', on: 'no', type: 'notice' });
+      assert.equal(configService.showReloadMessage, true);
+      assert.equal(testState.config.opacity, undefined);
+    });
+
+    it('offers to undo the last theme combination', async () => {
+      await open('general');
+      assert.equal(page.button(english.undoPreset).disabled, true);
+
+      await context.globalState.update('presetUndo', { preset: 'islands', previous: {} });
+      await applied();
+      assert.equal(page.button(english.undoPreset).disabled, false);
     });
   });
 });

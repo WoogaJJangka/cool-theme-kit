@@ -109,10 +109,12 @@ exports.run = async () => {
     assert.deepEqual(contributed.filter((command) => !registered.has(command)), []);
   });
 
-  await step('opens the Mix Themes page', async () => {
-    await vscode.commands.executeCommand(`${KEY}.openThemeMixer`);
-    const tab = await waitFor('the Mix Themes tab', findTab);
-    await vscode.window.tabGroups.close(tab);
+  await step('opens the settings window, and on a mixer', async () => {
+    for (const command of ['openSettings', 'openThemeMixer']) {
+      await vscode.commands.executeCommand(`${KEY}.${command}`);
+      const tab = await waitFor(`the tab of ${command}`, findTab);
+      await vscode.window.tabGroups.close(tab);
+    }
   });
 
   await step('changes no font by being installed, and each part of the kit only when chosen', async () => {

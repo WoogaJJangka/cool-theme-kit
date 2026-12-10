@@ -9,6 +9,7 @@
   "command.chooseAccentColor": "강조색 고르기(미리보기)",
   "command.choosePreset": "테마 조합 고르기(미리보기)",
   "command.undoPreset": "마지막 테마 조합 되돌리기",
+  "command.openSettings": "설정 열기",
   "command.openThemeMixer": "테마 섞기(미리보기)",
   "command.changeOpacity": "불투명도 변경",
   "command.changeSaturation": "채도 변경",

@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file. Dates are d
 
 #### Unreleased
 
+- feat: a settings window, **Cool Theme Kit: Open Settings**. Mix Themes becomes its pages: on the left the list of
+  pages (Overview, General, Colors: Accent color and the color themes, Icons: the file icons and the product icons)
+  with a search field that finds a page by its title, its sections and keywords in English and Korean, and a list of
+  the pages instead in a narrow window. The overview shows which parts of the kit are in use, with a button to use each
+  and a link to the page that customizes it; the general page turns the notifications on and off, and has the theme
+  combinations and their undo, the diagnostics and the restore of the defaults (asked first now). Mix Themes and Mix
+  Color Themes open the window on their mixer.
 - fix: the hex field of the accent color in Mix Themes (Colors tab) took only the colors without a digit (`#abcdef`):
   `#ff0000` or `#57965c` got a red border and nothing happened. Any `#rrggbb` color is taken now.
 - fix: a setting of the wrong type in `settings.json` no longer stops the theme from being generated. VS Code underlines

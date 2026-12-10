@@ -9,6 +9,7 @@
   "command.chooseAccentColor": "Choose the Accent Color (with Preview)",
   "command.choosePreset": "Choose a Theme Combination (with Preview)",
   "command.undoPreset": "Undo the Last Theme Combination",
+  "command.openSettings": "Open Settings",
   "command.openThemeMixer": "Mix Themes (with Preview)",
   "command.changeOpacity": "Change Opacity",
   "command.changeSaturation": "Change Saturation",

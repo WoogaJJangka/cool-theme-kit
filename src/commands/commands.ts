@@ -8,7 +8,7 @@ import { folderColorPicker } from 'src/pickers/FolderColorPicker';
 import { folderThemePicker } from 'src/pickers/FolderThemePicker';
 import { opacityPicker } from 'src/pickers/OpacityPicker';
 import { saturationPicker } from 'src/pickers/SaturationPicker';
-import { ThemeMixerPanel } from 'src/panels/ThemeMixerPanel';
+import { isSettingsPage, ThemeMixerPanel } from 'src/panels/ThemeMixerPanel';
 import { ISLANDS_PRODUCT_THEME_ID } from 'src/productIcons/islandsProductTheme';
 import { logger, configService } from 'src/services';
 import { copyDiagnostics } from 'src/services/DiagnosticsService';
@@ -70,15 +70,20 @@ const changeMonochromeColor = async () => {
   if (!configService.monochrome) configService.monochrome = true;
 };
 
-/** The tab can be given when the command is run from code: `executeCommand('…openThemeMixer', 'product')` */
+/** The settings window, on its overview or on the page given from code: `executeCommand('…openSettings', 'accent')` */
+const openSettings = async (page?: unknown) => {
+  logger.info('Open the settings window');
+  if (extensionContext) ThemeMixerPanel.show(extensionContext, isSettingsPage(page) ? page : 'overview');
+};
+
+/** The mixer of the file icons, or the one of the tab given from code as before: `executeCommand('…openThemeMixer', 'product')` */
 const openThemeMixer = async (tab?: unknown) => {
-  logger.info('Open the theme mixer');
-  const tabs = new Set<unknown>(['colors', 'icons', 'product']);
-  if (extensionContext) ThemeMixerPanel.show(extensionContext, tabs.has(tab) ? (tab as 'colors' | 'icons' | 'product') : 'icons');
+  logger.info('Open the settings window on a mixer');
+  if (extensionContext) ThemeMixerPanel.show(extensionContext, tab === 'colors' || tab === 'product' ? tab : 'icons');
 };
 
 const openColorMixer = async () => {
-  logger.info('Open the theme mixer on its Colors tab');
+  logger.info('Open the settings window on the mixer of the color themes');
   if (extensionContext) ThemeMixerPanel.show(extensionContext, 'colors');
 };
 
@@ -139,6 +144,7 @@ const extensionCommands: Record<string, (...parameters: unknown[]) => Promise<vo
   choosePreset,
   copyDiagnostics,
   openColorMixer,
+  openSettings,
   openThemeMixer,
   removeJetBrainsFonts,
   restoreDefaultConfig,
