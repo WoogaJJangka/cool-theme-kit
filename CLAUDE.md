@@ -288,6 +288,8 @@
     `metrics.json` 의 `glyphs`(구멍 판정 안 함, `"l"` = 선 글리프라 타일에서 더 크게: 긴 변 12.4·정사각 11.6). 평면 스타일은 쓰지 않는다.
     대응표에서 뺀 것: 파일 종류가 아닌 아이콘, 삽화(jenkins), 플러그인 로고가 더 나은 것(bazel·eclipse). 고정 커밋은 색 테마와 같은
     `themes/jetbrains-source.json`. Apache 2.0 의 변경 고지는 각 파일 첫 줄(`glyphNotice`)과 `assets/icons/NOTICE.md`.
+    받은 SVG 는 쓰기 전에 `src/scripts/checkedSvg.ts` 가 검사한다(허용 목록의 요소·속성만, `docs/MAINTENANCE.md` 1장 규칙 9):
+    고정 커밋을 옮긴 뒤 새 아이콘이 걸리면 아이콘을 읽어 보고 목록에 넣는다.
   - 폴더: `data-folderColor`/`data-themed` 표시가 있는 path(없으면 Material 폴더 윤곽 `M10,4H4`·`M20,18`)가 폴더 모양, 나머지가 배지.
     그 색으로 뒤판·앞판을 그리고 배지를 앞판에 글리프로 놓는다(여러 색 배지는 원래 색). 펼친 폴더는 앞판이 낮고 종이가 보인다.
     `seed` 는 구조가 달라 평면 그대로. 펼친 아이콘이 없는 폴더는 닫힌 아이콘의 배지로 펼친 유리 폴더를 그린다.
