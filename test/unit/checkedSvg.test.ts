@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkedSvg } from 'src/scripts/checkedSvg';
+import { checkedSvg, SVG_TEXT } from 'src/scripts/checkedSvg';
 import { toGlyph } from 'src/scripts/icons/jetbrainsGlyphs';
 
 const repoRoot = join(__dirname, '..', '..');
@@ -108,6 +108,13 @@ describe('checkedSvg: an SVG a build script downloads is checked before it is wr
     'a comment HTML ends after a hyphen': svg('<!---><script/>-->'),
     'a comment HTML ends at --!>': svg('<!-- a --!><script/>-->'),
     'a comment that ends with three hyphens': svg('<!-- a ---><path d="M0 0"/>'),
+    'a comment with markup': svg('<!-- <path d="M0 0"/> -->'),
+    'a comment with a character outside the list': svg('<!-- a! -->'),
+    'a value with a character outside the list': svg('<path d="M0 0" fill="red;"/>'),
+    'a value with a quote of the other kind': svg(`<path d="M0 0" id="a'b"/>`),
+    'a value with a tag end': svg('<path d="M0 0" id="a>b"/>'),
+    'a tag closed twice': svg('<path d="M0 0"//>'),
+    'a closing tag with an attribute': svg('<g></g id="a">'),
   };
 
   for (const [name, text] of Object.entries(refused)) {
@@ -115,6 +122,25 @@ describe('checkedSvg: an SVG a build script downloads is checked before it is wr
       assert.throws(() => checkedSvg(text, 'icon.svg'), /^Error: icon\.svg: not written, /);
     });
   }
+
+  it('accepts the values of an icon: numbers, names, colors, a transform, a reference to an id', () => {
+    const values = svg('<g transform="translate(1.5,-2) rotate(45 8 8)" opacity="50%" clip-path="url(#a_1-b)"><path d="M1e+2 0L.5-3z" stroke="#FFF" stroke-dasharray="1, 2"/></g>');
+    assert.equal(checkedSvg(values, 'icon.svg'), values);
+    const comments = svg('<!----><!-- a - b, c: d/e_f `g` 1.0 -->\n<!---a-->');
+    assert.equal(checkedSvg(comments, 'icon.svg'), comments);
+  });
+
+  // CodeQL (js/http-to-file-access) takes the text for checked because checkedSvg tests it against this expression.
+  // It only does for an expression anchored at both ends, without a multiline flag and without a wildcard: with one
+  // of these changes the alert on sync:glyphs comes back, and only on main (docs/MAINTENANCE.md, section 4)
+  it('tests the whole text against one anchored expression that only lists characters', () => {
+    const { flags, source } = SVG_TEXT;
+    assert.equal(flags, '');
+    assert.ok(source.startsWith('^(?:') && source.endsWith(')*$'), 'anchored at both ends');
+    assert.doesNotMatch(source, /\[\^/, 'no class of everything but');
+    assert.doesNotMatch(source, /\\[DSW]/, 'no escape of everything but');
+    assert.ok(!source.replaceAll(/\[[^\]]*\]/g, '').includes('.'), 'no dot outside a class');
+  });
 
   it('names the element or the attribute, not what the file says', () => {
     assert.throws(() => checkedSvg(svg('<script href="https://example.com/a.js"/>'), 'a.svg'), /^Error: a\.svg: not written, the element <script> is not in the list$/);

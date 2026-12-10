@@ -27,64 +27,39 @@ const SVG_ATTRIBUTES = new Set([
 /** The only `url()` an attribute may hold: an element of the same file */
 const LOCAL_REFERENCE = /^url\(#[\w-]+\)$/;
 
-// Sticky: each reads one piece of the text at the place the reader is. The white space is the white space of XML
-// (`\s` has more: a no-break space or a byte order mark is a text to an XML parser)
-const SPACE = /[\t\n\r ]*/y;
-const OPENING = /<([A-Za-z]+)/y;
-/** A value in double quotes, without the characters that could end the tag or start an entity or a CSS escape */
-const ATTRIBUTE = /[\t\n\r ]+([A-Za-z][\w:-]*)="([^"<&\\]*)"/y;
-const OPENING_END = /[\t\n\r ]*(\/?)>/y;
-const CLOSING = /<\/([A-Za-z]+)[\t\n\r ]*>/y;
+/**
+ * The whole text, as one expression: white space, comments and tags, to the end (no flag: `$` is the end of the text).
+ * Every class lists the characters it takes: there is no `.`, no `[^…]`, no `\S`. The alternatives, in order:
+ * - a white space character of XML (`\s` has more: a no-break space or a byte order mark is a text to an XML parser)
+ * - a comment of words and plain punctuation, with no `--`, `<`, `>` or `!` inside, so that an XML parser and an HTML
+ *   parser end it at the same place (`<!-->`, `<!--->`, `--!>` and `--->` are where they differ)
+ * - a closing tag
+ * - an opening tag: a name, then attributes in double quotes whose values are numbers, names, `#colors`, `url(#id)` and
+ *   the namespace, so without `"`, `'`, `<`, `>`, `&` (an entity), `\` (a CSS escape), `;`, `=`, `!` or `@`
+ *
+ * It is also what tells the code scanning that the text was checked: CodeQL takes a value that passed
+ * `expression.test(value)` as checked when the expression is anchored at both ends and has no wildcard (`.`, `[^…]`,
+ * `\W`…). That is why it is one expression and why the classes are lists (docs/MAINTENANCE.md, section 4).
+ */
+const SVG_TEXT =
+  /^(?:[\t\n\r ]|<!--(?:[\w\t\n\r ,./:`]|-[\w\t\n\r ,./:`])*-->|<\/[A-Za-z]+[\t\n\r ]*>|<[A-Za-z]+(?:[\t\n\r ]+[A-Za-z][\w:-]*="[\w\t\n\r #%(),./:+-]*")*[\t\n\r ]*\/?>)*$/;
+
+// The tags of a text that is SVG_TEXT: a `<` followed by a letter or a `/` is nowhere else, a `>` only ends a tag or a comment
+const TAG = /<(\/?)([A-Za-z]+)([^<>]*?)(\/?)>/g;
+const ATTRIBUTE = /([A-Za-z][\w:-]*)="([^"]*)"/g;
 
 type Tag = { attributes: Map<string, string>; closes: boolean; name: string; opens: boolean };
 
-/** The tags of the text, in order; throws on anything that is not a tag, a comment or white space */
-const tagsOf = (svg: string): Tag[] => {
-  const tags: Tag[] = [];
-  let at = 0;
-  const read = (pattern: RegExp): RegExpExecArray | null => {
-    pattern.lastIndex = at;
-    const match = pattern.exec(svg);
-    if (match) at = pattern.lastIndex;
-    return match;
-  };
-
-  const comment = () => {
-    const end = svg.indexOf('-->', at + 4);
-    const text = end === -1 ? '--' : svg.slice(at + 4, end);
-    // where an XML parser and an HTML parser end a comment differently (`<!-->`, `<!--->`, `--!>`, `--->`), one of
-    // them reads what follows as markup: XML has no `--` inside a comment, and these icons have no such comment
-    if (text.includes('--') || text.startsWith('>') || text.startsWith('->') || text.endsWith('-')) throw new Error('a comment that could end somewhere else');
-    at = end + 3;
-  };
-
-  const opening = (name: string): Tag => {
+/** The tags of a text that passed {@link SVG_TEXT}, in order */
+const tagsOf = (svg: string): Tag[] =>
+  [...svg.matchAll(TAG)].map(([, slash, name, inside, closed]) => {
     const attributes = new Map<string, string>();
-    for (let attribute = read(ATTRIBUTE); attribute; attribute = read(ATTRIBUTE)) {
-      if (attributes.has(attribute[1])) throw new Error(`<${name}> has the attribute ${attribute[1]} twice`);
-      attributes.set(attribute[1], attribute[2]);
+    for (const [, attribute, value] of inside.matchAll(ATTRIBUTE)) {
+      if (attributes.has(attribute)) throw new Error(`<${name}> has the attribute ${attribute} twice`);
+      attributes.set(attribute, value);
     }
-    const end = read(OPENING_END);
-    if (!end) throw new Error(`<${name}> is not a tag of attributes in double quotes`);
-    return { attributes, closes: end[1] === '/', name, opens: true };
-  };
-
-  for (read(SPACE); at < svg.length; read(SPACE)) {
-    if (svg.startsWith('<!--', at)) {
-      comment();
-      continue;
-    }
-    const closing = read(CLOSING);
-    if (closing) {
-      tags.push({ attributes: new Map(), closes: true, name: closing[1], opens: false });
-      continue;
-    }
-    const name = read(OPENING)?.[1];
-    if (!name) throw new Error('something that is not an element or a comment (a text, CDATA, a DOCTYPE, a processing instruction)');
-    tags.push(opening(name));
-  }
-  return tags;
-};
+    return { attributes, closes: slash === '/' || closed === '/', name, opens: slash !== '/' };
+  });
 
 const checkAttributes = ({ attributes, name }: Tag) => {
   for (const [attribute, value] of attributes) {
@@ -119,10 +94,14 @@ const checkTags = (tags: Tag[]) => {
  * @param file its name, for the message
  * @throws when it is anything else; the message names the element or attribute, never a value
  */
-export const checkedSvg = (svg: unknown, file: string): string => {
+const checkedSvg = (svg: unknown, file: string): string => {
   const refuse = (reason: string) => new Error(`${file}: not written, ${reason}`);
   if (typeof svg !== 'string') throw refuse('it is not a text');
   if (Buffer.byteLength(svg) > MAX_SVG_BYTES) throw refuse(`it is larger than ${MAX_SVG_BYTES} bytes`);
+  // from here on the text is one that passed the expression: this is the check the code scanning follows
+  if (!SVG_TEXT.test(svg)) {
+    throw refuse('it is more than white space, plain comments and tags with attributes in double quotes (a text, CDATA, an entity, a DOCTYPE, a character outside the lists)');
+  }
   try {
     checkTags(tagsOf(svg));
   } catch (error) {
@@ -130,3 +109,5 @@ export const checkedSvg = (svg: unknown, file: string): string => {
   }
   return svg;
 };
+
+export { checkedSvg, SVG_TEXT };
