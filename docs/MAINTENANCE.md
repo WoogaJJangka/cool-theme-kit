@@ -283,9 +283,11 @@ Cool Theme Kit 을 고칠 때 지키는 규칙과, 그 규칙을 지키는지 �
     호스트 프레임에서 `postMessage(…, window.origin)` 로 넘긴다(1.95·1.147 `webview/browser/pre/index.html` 확인).
   - 빌드 스크립트가 받는 JetBrains 커밋(URL·로그에 들어감): `scripts/jetbrainsSource.checkedCommit`(40자 hex 만).
   - 내려받은 것을 파일에 쓰는 것(CodeQL `js/http-to-file-access` "Network data written to file", `sync:glyphs`): 받은 SVG 는
-    `scripts/checkedSvg` 를 통과한 것만 쓴다(1장 규칙 9). 이 스크립트의 일은 받은 아이콘을 저장소에 쓰는 것이고 CodeQL 의 이 쿼리에는
-    검사 함수를 알아보는 장치가 없어서, 검사를 넣어도 경고는 남는다: 코드로 없앨 수 없는 경고라 Code scanning 에서 "Won't fix" 로,
-    이 항목을 이유로 적어 닫는다(닫는 것은 저장소 주인이 한다). 쓰는 곳이 바뀌거나 검사를 거치지 않는 쓰기가 생기면 새 경고로 다시 나온다.
+    `scripts/checkedSvg` 를 통과한 것만 쓴다(1장 규칙 9). 검사를 넣은 PR #117(2026-12-10)의 분석부터 이 경고(#11)는 나오지 않는다.
+    CodeQL 이 검사를 알아본 것인지, 다른 모듈의 함수 호출에서 흐름을 놓친 것인지는 확인하지 못했다: 경고가 없다는 것이 검사했다는
+    증거는 아니니, 받아서 쓰는 스크립트를 고칠 때는 `checkedSvg` 를 거치는지 직접 본다(`checkedSvg.test.ts`). 검사를 거친 쓰기에 경고가
+    다시 나오면 코드로 더 없앨 것이 없다(받은 아이콘을 쓰는 것이 그 스크립트의 일): Code scanning 에서 "Won't fix" 로 이 항목을 이유로 적어
+    닫는다(닫는 것은 저장소 주인이 한다). 검사를 거치지 않는 쓰기의 경고는 닫지 않고 고친다.
   - 외부 프로그램은 PATH 검색 대신 고정 경로(`fonts.ts` 의 `fc-list`).
 - **필수 검사**: "Analysis + quality gate" 는 main 보호의 필수 검사다(2026-11-21, PR #48 에서 PR 분석이 처음 통과한 뒤 지정).
   게이트가 실패하거나 PR 분석이 깨지면(위 두 연결) PR 을 머지할 수 없다. `SONAR_TOKEN` 을 못 받는 실행(Dependabot·fork PR)은 job 이
