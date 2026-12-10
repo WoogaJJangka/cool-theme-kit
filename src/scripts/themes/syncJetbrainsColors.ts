@@ -43,9 +43,10 @@ const SCHEME_FILES = [
 ];
 
 /** `<additionalTextAttributes scheme=… file=…>` of the plugins bundled with PyCharm */
-const ADDITIONAL_FILES: Array<{ path: string; scheme: string }> = [
-  { path: 'python/python-code-insight/resources/colorSchemes/PythonDefault.xml', scheme: 'Default' },
-  { path: 'python/python-code-insight/resources/colorSchemes/PythonDarcula.xml', scheme: 'Darcula' },
+const ADDITIONAL_FILES: Array<{ path: string; scheme: string; was?: string }> = [
+  // Moved out of python-code-insight upstream on 2026-11-23 (2cdb197c): `was` serves the commits pinned before that
+  { path: 'python/python-syntax/resources/colorSchemes/PythonDefault.xml', scheme: 'Default', was: 'python/python-code-insight/resources/colorSchemes/PythonDefault.xml' },
+  { path: 'python/python-syntax/resources/colorSchemes/PythonDarcula.xml', scheme: 'Darcula', was: 'python/python-code-insight/resources/colorSchemes/PythonDarcula.xml' },
   { path: 'plugins/markdown/core/resources/colorSchemes/MarkdownDefault.xml', scheme: 'Default' },
   { path: 'plugins/markdown/core/resources/colorSchemes/MarkdownDarcula.xml', scheme: 'Darcula' },
   { path: 'plugins/yaml/backend/resources/colorSchemes/YAMLDefault.xml', scheme: 'Default' },
@@ -85,8 +86,12 @@ const generate = async (commit: string) => {
   const schemeFiles = await Promise.all(SCHEME_FILES.map((path) => download(commit, path)));
   const schemes: SchemeData[] = schemeFiles.flatMap((xml) => parseSchemes(xml));
   const additional: Parameters<typeof resolveScheme>[2] = {};
-  for (const { path, scheme } of ADDITIONAL_FILES) {
-    (additional[scheme] ??= []).push(parseAdditionalAttributes(await download(commit, path)));
+  for (const { path, scheme, was } of ADDITIONAL_FILES) {
+    const xml = await download(commit, path).catch((error: unknown) => {
+      if (!was || !(error instanceof Error && error.message.endsWith('HTTP 404'))) throw error;
+      return download(commit, was);
+    });
+    (additional[scheme] ??= []).push(parseAdditionalAttributes(xml));
   }
   // The closed plugins, as their IDEs draw them (src/themes/capturedAttributes.ts)
   for (const [scheme, sources] of Object.entries(CAPTURED_ATTRIBUTES)) (additional[scheme] ??= []).push(...sources);
