@@ -59,6 +59,9 @@ Cool Theme Kit 은 두 저장소로 만든다. **목표는 VS Code 와 PyCharm �
    쓰는 작업 영역 설정(열린 폴더의 `.vscode/settings.json`)도 VS Code 처럼 그 프로젝트에서는 위에 놓인다(객체는 키별로 합침, 강조색은
    IDE 에 테마가 하나라 사용자 설정 것만). 남은 것은 층의 세부(`iconThemeByName`, override 모드, 다른 테마), 연결로 생긴 역할 표시
    아이콘 중 `dist/` 에 없는 것(VS Code 는 테마를 만들 때 그리고, 플러그인은 표시 없이 준다), 여러 폴더 작업 영역(`.code-workspace`).
+   2026-12-10 사용자 설정으로 VS Code 가 만든 테마(1.10.0)와 플러그인을 이름 24,382개 모두 비교: `_dark`·`_light` 판, 사용자 SVG,
+   JetBrains 언어 id 로 일부러 다른 `textmate`·`rest` 를 빼면 `copilotmd` 하나만 달랐다. 내보내기(`export:jetbrains-icons`)는 꺼진
+   내장 확장(Copilot)의 언어도 읽어 `.copilotmd` 를 markdown 으로 알고 Material 의 아이콘을 빼는데, VS Code 는 꺼진 확장을 모른다.
 2. **한글 대체 글꼴**: VS Code 는 고르면 `JetBrains Mono` 다음에 `D2Coding` 등을 쓰고, PyCharm 은 사용자가
    Settings > Editor > Font > Fallback font 에서 직접 정한다.
 

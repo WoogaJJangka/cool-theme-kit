@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file. Dates are d
 
 #### Unreleased
 
+- chore: the extension is listed as **Cool Theme Kit** again, without "(JetBrains Look)", the name it had while the
+  Marketplace held the name of the removed extension.
 - fix: the hex field of the accent color in Mix Themes (Colors tab) took only the colors without a digit (`#abcdef`):
   `#ff0000` or `#57965c` got a red border and nothing happened. Any `#rrggbb` color is taken now.
 - fix: a setting of the wrong type in `settings.json` no longer stops the theme from being generated. VS Code underlines
