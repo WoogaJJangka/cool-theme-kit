@@ -22,6 +22,9 @@ All notable changes to this project will be documented in this file. Dates are d
   which has the fix of the advisory GHSA-6jcc-5g8w-32mx (`deepExtend` recursed into inherited built-ins, fixed in
   26.3.4). The extension never called the affected function (`addResourceBundle` with outside data): the messages are
   the same, the advisory is closed. i18next 27 needs Node 22 and VS Code 1.95 runs Node 20, so it stays at 26.
+- chore: the development dependencies `glob` and `@types/glob` are removed: no code of this repository used them, and
+  `glob` 11 had an open advisory (GHSA-c6wh-w8c3-cv3g, fixed only in 14.0.6). Nothing of the extension changes: `glob`
+  was never shipped.
 - test: the page of Mix Themes is tested: its script runs in a DOM (jsdom) where the tests click, type and drag like a
   user and read the messages it sends, and the page is connected to its real panel to check that every text and
   setting of the one is known to the other. The script is counted in the coverage. Found on the way: the sample names
