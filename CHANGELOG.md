@@ -25,6 +25,9 @@ All notable changes to this project will be documented in this file. Dates are d
 - chore: the development dependencies `glob` and `@types/glob` are removed: no code of this repository used them, and
   `glob` 11 had an open advisory (GHSA-c6wh-w8c3-cv3g, fixed only in 14.0.6). Nothing of the extension changes: `glob`
   was never shipped.
+- chore: `cross-spawn`, which the build and test tools use to start programs (eslint, webpack-cli, c8), goes from
+  7.0.6 to 7.1.2 in the lockfile: 7.0.x had three advisories about command and argument injection on Windows
+  (GHSA-ghv9-86vm-4v8m among them, fixed by 7.1.1). It is not shipped: nothing of the extension changes.
 - test: the page of Mix Themes is tested: its script runs in a DOM (jsdom) where the tests click, type and drag like a
   user and read the messages it sends, and the page is connected to its real panel to check that every text and
   setting of the one is known to the other. The script is counted in the coverage. Found on the way: the sample names
