@@ -3,8 +3,9 @@
 `AtomMaterialUI/a-file-icon-vscode`(VS Code용 Atom Material Icons, 2025-01 이후 방치)의 포크. 마켓 표시 이름 "Cool Theme Kit"("Cool Theme" 은 Marketplace 에 이미 있어 게시가 거부돼 2026-11-20 바꿈)
 (확장 ID `woogajjangka.cool-theme-kit`, 0.1.0(2026-11-21, 새 식별자의 첫 버전)부터. 그 전(1.0.0~1.3.0) `woogajjangka.cool-icon-vscode` 는 Marketplace 에서 지웠고,
 둘 다 설치돼 있으면 `services/OldExtensionService` 가 옛 것을 지우라고 권한다. 저장소도 같은 날 `WoogaJJangka/cool-theme-kit` 으로 바꿈).
-- 이름 규칙: 확장·명령 분류·설정 제목·알림 = "Cool Theme Kit"(단 `package.json` `displayName` 은 임시로 "Cool Theme Kit (JetBrains Look)":
-  Marketplace 가 지운 옛 확장의 표시 이름 "Cool Theme Kit" 을 계속 잡고 있어 2026-11-21 0.1.0 게시가 네 번 거부됨. 풀리면 되돌린다), 파일 아이콘 테마 = "Cool Icons", 색 = "Cool Islands Dark/Light",
+- 이름 규칙: 확장(`package.json` `displayName` 도)·명령 분류·설정 제목·알림 = "Cool Theme Kit"(2026-11-21 부터 `displayName` 은
+  Marketplace 가 지운 옛 확장의 표시 이름을 잡고 있어 "Cool Theme Kit (JetBrains Look)" 이었다. 2026-12-10 사용자 결정으로 꼬리표를
+  버림: 게시가 표시 이름 때문에 거부되면 이름을 바꾸지 말고 사용자에게 알린다), 파일 아이콘 테마 = "Cool Icons", 색 = "Cool Islands Dark/Light",
   제품 아이콘 = "Cool Islands Icons"(id `cool-islands-product-icons`)·"Cool Material Icons". 테마 id·설정 id 는 바꾸지 않는다(사용자 설정이 가리킴).
   단 파일 아이콘 테마는 2026-11-22 부터 겹치지 않는 id `cool-theme-kit-icons`(`ICON_THEME_ID`, 우리가 고를 때 쓰는 것)를 더 갖는다: 옛 id
   `a-file-icon-vscode` 는 원본 Atom Material Icons 도 기여해서 둘 다 설치되면 VS Code 가 원본을 고른다. 섞기에서 `a-file-icon-vscode` = 원본
