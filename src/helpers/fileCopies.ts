@@ -40,6 +40,11 @@ export class FileCopies {
     this.copies.set(copy.target, copy);
   }
 
+  /** The copy that writes a file, not run yet */
+  get(target: string): FileCopy | undefined {
+    return this.copies.get(target);
+  }
+
   /**
    * Copy the files, {@link COPY_CONCURRENCY} at a time. The first error stops the copies not started yet.
    * @returns how many files were written (the others already had their content)

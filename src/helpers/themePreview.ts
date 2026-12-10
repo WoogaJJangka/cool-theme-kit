@@ -39,13 +39,16 @@ export class ThemePreview {
   private readonly json: ThemeJson;
   private readonly reader: LayerReader;
 
-  constructor(theme: PreviewTheme, languages: LanguageLookup) {
-    let json: ThemeJson = {};
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(theme.path, 'utf8'));
-      if (parsed && typeof parsed === 'object') json = parsed as ThemeJson;
-    } catch {
-      // not generated yet, or being rewritten
+  /** @param made the json of the theme, when it is not read from its file (made from settings not applied yet) */
+  constructor(theme: PreviewTheme, languages: LanguageLookup, made?: ThemeJson) {
+    let json: ThemeJson = made ?? {};
+    if (!made) {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(theme.path, 'utf8'));
+        if (parsed && typeof parsed === 'object') json = parsed as ThemeJson;
+      } catch {
+        // not generated yet, or being rewritten
+      }
     }
     this.id = theme.id;
     this.json = json;

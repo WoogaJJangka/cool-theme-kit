@@ -210,7 +210,7 @@ describe('the theme mixer: the page with its panel', () => {
     it('draws every page: no key instead of a text, nothing undefined', async () => {
       await open('overview');
 
-      const labels = [english.pageOverview, english.pageGeneral, english.pageAccent, english.pageColors, english.pageIcons, english.pageProduct];
+      const labels = [english.pageOverview, english.pageGeneral, english.pageAccent, english.pageColors, english.pageFiles, english.pageIcons, english.pageProduct];
       assert.deepEqual(page.all('.nav-item').map((item) => item.textContent), labels);
       for (const label of labels) {
         page.click(nav(label));
@@ -267,6 +267,72 @@ describe('the theme mixer: the page with its panel', () => {
       assert.match(family, /^afi-/);
       assert.ok(page.document.head.querySelector('style')?.textContent?.includes(`font-family: "${family}"`), 'the font of the glyphs is not loaded');
       assert.deepEqual(page.all<HTMLOptionElement>('.add option', page.section(english.productLayers)).map((option) => option.value).includes('other-product'), true);
+    });
+  });
+
+  describe('the page of the file icons', () => {
+    type Preview = { id: number; preview: { rows: Array<{ current: string | null; draft: string | null; name: string }>; styles: Record<string, Array<{ name: string; src: string | null }>> }; type: string };
+    const answers = () => panel.posted.filter((message) => (message as { type: string }).type === 'iconPreview') as Preview[];
+    const row = (answer: Preview, name: string) => answer.preview.rows.find((item) => item.name === name);
+    const card = (name: string) => page.all('.style-card').find((item) => item.querySelector('strong')?.textContent === name) as HTMLElement;
+    const svg = (uri: string | null | undefined) => Buffer.from((uri ?? '').replace('data:image/svg+xml;base64,', ''), 'base64').toString('utf8');
+
+    it('draws the icons of the settings and of the draft, as the theme would write them', async () => {
+      await open('files');
+      assert.equal(page.one('h1').textContent, english.pageFiles);
+      const [first] = answers();
+      assert.equal(first.id, 1);
+      assert.ok(first.preview.rows.length > 10);
+      for (const item of first.preview.rows) {
+        assert.match(item.current ?? '', /^data:image\/svg\+xml;base64,/, item.name);
+        assert.equal(item.draft, item.current, item.name);
+      }
+      assert.deepEqual(Object.keys(first.preview.styles).sort(), ['flat', 'glass', 'glossy', 'tile']);
+      for (const icons of Object.values(first.preview.styles)) assert.ok(icons.every((icon) => icon.src), JSON.stringify(icons.map((icon) => icon.name)));
+      // the glass style is the default: a quarter transparent; the flat style draws the icon as it is
+      assert.match(svg(first.preview.styles.glass[0].src), /opacity="0\.75"/);
+      assert.doesNotMatch(svg(first.preview.styles.flat[0].src), /opacity="0\.75"/);
+      assert.equal(page.all('.look-table img').length, first.preview.rows.length * 2);
+
+      page.click(card(english.styleFlat));
+      page.setChecked(page.one<HTMLInputElement>('.check input', page.section(english.roleMarks)), false);
+      page.tick(150);
+      await deliver();
+      const second = answers().at(-1) as Preview;
+      assert.equal(second.id, 2);
+      assert.equal(svg(row(second, 'main.py')?.current), svg(row(first, 'main.py')?.current));
+      assert.notEqual(svg(row(second, 'main.py')?.draft), svg(row(second, 'main.py')?.current));
+      assert.ok(page.all('.look-table tr.changed').length > 0);
+      // nothing written yet
+      assert.equal(configService.iconStyle, 'glass');
+    });
+
+    it('writes the settings the draft changes, and nothing for a value it does not take', async () => {
+      await open('files');
+      page.click(card(english.styleTile));
+      page.choose(page.one<HTMLSelectElement>('select', page.section(english.folderTheme)), 'classic');
+      page.click(page.button(english.apply));
+      await applied();
+      assert.equal(configService.iconStyle, 'tile');
+      assert.equal(configService.folderTheme, 'classic');
+      assert.equal(testState.config.roleMarks, undefined);
+      assert.equal(page.button(english.apply).disabled, true);
+
+      await panel.receive({ settings: { folderColor: 'red', iconStyle: 'neon', monochrome: 'yes', opacity: 5 }, type: 'iconLook' });
+      await panel.receive({ settings: null, type: 'iconLook' });
+      assert.deepEqual(Object.keys(testState.config).sort(), ['folderTheme', 'iconStyle']);
+    });
+
+    it('leaves the folders to the accent when the accent paints them', async () => {
+      testState.config = { accentTargets: ['folders'] };
+      await open('files');
+      assert.equal(page.one<HTMLInputElement>('input[type="color"]', page.section(english.folderTheme)).disabled, true);
+
+      await panel.receive({ draft: { folderColor: '#ff0000', iconStyle: 'flat' }, id: 7, type: 'iconPreview' });
+      const answer = answers().at(-1) as Preview;
+      assert.equal(answer.id, 7);
+      assert.notEqual(row(answer, 'src/')?.draft, row(answer, 'src/')?.current);
+      assert.doesNotMatch(svg(row(answer, 'src/')?.draft), /#ff0000/i);
     });
   });
 

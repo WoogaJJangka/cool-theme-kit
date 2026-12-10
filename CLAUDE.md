@@ -162,6 +162,10 @@
     기본값 복원은 모달로 묻는다. 섞기 페이지는 두 설정을 고치고, 미리보기는 `helpers/themePreview.ts`(`LayerReader` 재사용)로 각 테마 json 과 생성된 우리 json 에서
     이름별 아이콘을 찾는다. 설정 쓰기 → 테마 재생성 → `extension.ts` 의 `regenerateTheme` 가 `ThemeMixerPanel.refresh()`.
     화면 문구는 `en.json` 의 `themeMixer.*`(다른 언어는 영어로 대체됨).
+    **파일 아이콘 페이지**(`files`, 2026-12-10 PR 2): 스타일 카드·역할 표시·폴더·효과(`ICON_LOOK_KEYS`, `panels/iconLookPreview.ts`)를 **초안**으로
+    고치고 [적용]으로 한 번에 쓴다(설정마다 아이콘 수천 개를 다시 쓰므로). 미리보기는 `IconThemeGenerator.preview()` 가 테마 json 과 파일 복사
+    계획(`FileCopies.get`)을 메모리에서만 만들고(수십 ms) 미리보기 이름의 SVG 만 필터를 거쳐 `data:` URI 로 보낸다(CSP `img-src data:`, 섞는 다른 테마 제외).
+    페이지가 요청마다 `id` 를 붙이고 마지막 답만 보인다. 초안은 페이지 상태(`setState`의 `draft`)에 남고, 설정과 같아진 키는 초안에서 빠진다.
     층 목록은 **리소스 팩처럼**(2026-11-29 사용자 요청, `packList`): 우리 테마가 지울 수 없는 줄로 늘 있고, 그 위 = override, 아래 = fill,
     위일수록 이긴다. 칸(파일·폴더, UI·문법, 제품 아이콘 "사용")은 켬/끔 체크, 줄은 끌거나 화살표로 옮기고 기본 줄을 넘으면 켜진 칸의 모드가 바뀐다
     (손으로 쓴 섞인 모드는 넘기 전까지 그대로, 배지로 표시). 새 층은 맨 위(override). 다 끈 줄의 위치는 설정에 없어서 페이지 상태 `places` 에 둔다.
