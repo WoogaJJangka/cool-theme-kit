@@ -16,6 +16,10 @@ All notable changes to this project will be documented in this file. Dates are d
 - fix: `encore.app` had no icon in the flat icon style. The icon file of the plugin has no svg namespace, which a
   browser does not take for an image, and the flat style writes the icons as they are. The namespace is now added to
   any icon without one (a custom icon or an icon of a mixed theme too).
+- fix: `i18next`, the library of the translated messages that ships in the extension, goes from 24.2.3 to 26.7.2,
+  which has the fix of the advisory GHSA-6jcc-5g8w-32mx (`deepExtend` recursed into inherited built-ins, fixed in
+  26.3.4). The extension never called the affected function (`addResourceBundle` with outside data): the messages are
+  the same, the advisory is closed. i18next 27 needs Node 22 and VS Code 1.95 runs Node 20, so it stays at 26.
 - test: the page of Mix Themes is tested: its script runs in a DOM (jsdom) where the tests click, type and drag like a
   user and read the messages it sends, and the page is connected to its real panel to check that every text and
   setting of the one is known to the other. The script is counted in the coverage. Found on the way: the sample names

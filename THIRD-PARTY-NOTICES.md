@@ -191,7 +191,7 @@ software or this license, under any kind of legal claim.***
 ```text
 The MIT License (MIT)
 
-Copyright (c) 2025 i18next
+Copyright (c) 2011-present i18next
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
