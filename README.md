@@ -669,6 +669,11 @@ marks, the folder icons and their color, and the opacity, saturation and monochr
 draft, with the icons of a few names now and after applying them on the right, and **Apply** writes them together: the
 icons are drawn again once, not for each change.
 
+The **Icons by name** page edits `filesAssociations`, `foldersAssociations` and `languagesAssociations`: type a file
+name (or `*.ext`), a folder name or a language id, search the bundled icons by name (each drawn as it looks with your
+settings) or pick an svg file of your own, and add it. Each name is listed with its icon, with **Change** and
+**Remove**, and a name whose icon is not there (a typo, a moved svg file) is marked as not used.
+
 The mixers edit the layer settings with a preview. **Mix Themes (with Preview)** opens the window on the file icons,
 **Mix Color Themes (with Preview)** on the color themes.
 

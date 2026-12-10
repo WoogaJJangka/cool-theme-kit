@@ -50,6 +50,8 @@ export const testState: {
   quickPicks: TestQuickPick[];
   /** the webview panels created, last one last: a test plays their page with `receive` and reads `posted` */
   webviewPanels: TestWebviewPanel[];
+  /** the file the user picks in the next open dialogs, in order; none: the dialog is cancelled */
+  openDialogs: string[];
 } = {
   answers: [],
   inputs: [],
@@ -63,6 +65,7 @@ export const testState: {
   extensions: [],
   messages: [],
   opened: [],
+  openDialogs: [],
   packageJSON: {},
   sections: new Set(),
   webviewPanels: [],
@@ -306,6 +309,10 @@ export const window = {
     const value = testState.inputs.shift();
     if (value !== undefined) await options?.validateInput?.(value);
     return value;
+  },
+  showOpenDialog: async () => {
+    const path = testState.openDialogs.shift();
+    return path === undefined ? undefined : [{ fsPath: path, scheme: 'file' }];
   },
   showQuickPick: async () => undefined,
   showWarningMessage: show('warning'),

@@ -109,6 +109,7 @@ describe('the theme mixer: the page with its panel', () => {
 
   beforeEach(() => {
     testState.answers = [];
+    testState.openDialogs = [];
     testState.config = {};
     testState.executed = [];
     testState.extensionPath = root;
@@ -210,7 +211,7 @@ describe('the theme mixer: the page with its panel', () => {
     it('draws every page: no key instead of a text, nothing undefined', async () => {
       await open('overview');
 
-      const labels = [english.pageOverview, english.pageGeneral, english.pageAccent, english.pageColors, english.pageFiles, english.pageIcons, english.pageProduct];
+      const labels = [english.pageOverview, english.pageGeneral, english.pageAccent, english.pageColors, english.pageFiles, english.pageNames, english.pageIcons, english.pageProduct];
       assert.deepEqual(page.all('.nav-item').map((item) => item.textContent), labels);
       for (const label of labels) {
         page.click(nav(label));
@@ -333,6 +334,84 @@ describe('the theme mixer: the page with its panel', () => {
       assert.equal(answer.id, 7);
       assert.notEqual(row(answer, 'src/')?.draft, row(answer, 'src/')?.current);
       assert.doesNotMatch(svg(row(answer, 'src/')?.draft), /#ff0000/i);
+    });
+  });
+
+  describe('the page of the names', () => {
+    const rows = (title: string) => page.all('table.names tr', page.section(title));
+    const choice = (name: string) => page.all('.choice').find((item) => item.textContent === name) as HTMLElement;
+    const icons = () => panel.posted.filter((message) => (message as { type: string }).type === 'icons') as Array<{ icons: Record<string, string | null>; id: number }>;
+
+    it('lists the names of the settings, and draws their icons and the icons to choose from', async () => {
+      testState.config = { filesAssociations: { '*.tpl': 'HTML', 'notes.txt': 'markdwn' }, foldersAssociations: { old: 'C:/nowhere/box.svg' } };
+      await open('names');
+      assert.equal(page.one('h1').textContent, english.pageNames);
+      assert.deepEqual(rows(english.kindFiles).map((row) => [page.one('code', row).textContent, page.one('.warning-text', row).textContent]), [
+        ['*.tpl', ''],
+        ['notes.txt', english.namesUnknown],
+      ]);
+      assert.equal(page.one('.warning-text', rows(english.kindFolders)[0]).textContent, english.namesMissing);
+      assert.ok(state().associations.icons.files.length > 1000);
+      assert.ok(state().associations.icons.folders.includes('src'));
+
+      const [answer] = icons();
+      assert.match(answer.icons['files:HTML'] ?? '', /^data:image\/svg\+xml;base64,/);
+      assert.equal(answer.icons['files:markdwn'], null);
+      assert.equal(answer.icons['folders:C:/nowhere/box.svg'], null);
+      assert.equal(page.all('img', rows(english.kindFiles)[0]).length, 1);
+      assert.ok(page.all('.choice img').length > 50);
+    });
+
+    it('writes a name given an icon, in the real case of its name, and replaces another spelling', async () => {
+      testState.config = { filesAssociations: { 'Main.py': 'go', 'other.txt': 'markdown' } };
+      await open('names');
+      page.type(page.one<HTMLInputElement>('input.names-key'), 'main.py');
+      page.type(page.one<HTMLInputElement>('input.names-search'), 'typescript');
+      page.click(choice('typeScript'));
+      page.click(page.button(english.add, page.one('.names-editor')));
+      await applied();
+      assert.deepEqual(testState.config.filesAssociations, { 'main.py': 'typeScript', 'other.txt': 'markdown' });
+      assert.deepEqual(rows(english.kindFiles).map((row) => page.one('code', row).textContent), ['main.py', 'other.txt']);
+    });
+
+    it('renames, removes, and writes nothing for what is not an icon', async () => {
+      testState.config = { foldersAssociations: { data: 'database' }, languagesAssociations: { python: 'python' } };
+      await open('names');
+
+      await panel.receive({ key: 'datasets', kind: 'folders', previous: 'data', type: 'association', value: 'SRC' });
+      assert.deepEqual(testState.config.foldersAssociations, { datasets: 'src' });
+      page.click(page.button(english.remove, rows(english.kindLanguages)[0]));
+      await deliver();
+      assert.equal(testState.config.languagesAssociations, undefined);
+
+      for (const message of [
+        { key: 'a', kind: 'folders', value: 'no-such-icon' },
+        { key: 'a', kind: 'files', value: 'relative/logo.svg' },
+        { key: ' ', kind: 'files', value: 'python' },
+        { key: 'a', kind: 'colors', value: 'python' },
+        { key: 'a\nb', kind: 'files', value: 'python' },
+        { key: 'a', kind: 'files', value: 42 },
+      ]) {
+        await panel.receive({ ...message, type: 'association' });
+      }
+      assert.deepEqual(testState.config.foldersAssociations, { datasets: 'src' });
+      assert.equal(testState.config.filesAssociations, undefined);
+
+      await panel.receive({ key: 'logo.txt', kind: 'files', type: 'association', value: '~/icons/logo.svg' });
+      assert.deepEqual(testState.config.filesAssociations, { 'logo.txt': '~/icons/logo.svg' });
+    });
+
+    it('asks for an svg file with the dialog of VS Code', async () => {
+      await open('names');
+      testState.openDialogs = ['C:/icons/logo.svg'];
+      page.click(page.button(english.namesSvg, page.one('.names-editor')));
+      await deliver();
+      assert.equal(page.one('.chosen code').textContent, 'C:/icons/logo.svg');
+
+      // cancelled: nothing changes
+      page.click(page.button(english.namesSvg, page.one('.names-editor')));
+      await deliver();
+      assert.equal(page.one('.chosen code').textContent, 'C:/icons/logo.svg');
     });
   });
 

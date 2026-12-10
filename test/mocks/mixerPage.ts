@@ -40,6 +40,13 @@ export const iconLookSettings = (): Record<string, boolean | number | string> =>
 /** The state the extension sends (src/panels/ThemeMixerPanel.ts `state`), with one theme of each kind to mix */
 export const mixerState = () => ({
   active: true,
+  associations: {
+    files: [] as Array<{ key: string; state: string; value: string }>,
+    folders: [] as Array<{ key: string; state: string; value: string }>,
+    icons: { files: ['markdown', 'python', 'pythonTest', 'typeScript'], folders: ['database', 'src', 'tests'] },
+    languageIds: ['python', 'typescript'],
+    languages: [] as Array<{ key: string; state: string; value: string }>,
+  },
   byName: [] as Array<{ key: string; theme: string }>,
   colorActive: true,
   colors: {

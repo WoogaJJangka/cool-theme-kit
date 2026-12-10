@@ -8,6 +8,7 @@ import { ThemePreview } from 'src/helpers/themePreview';
 import { getExtensionPath, getLanguageLookup, isOwnIconTheme, listIconThemes } from 'src/helpers/vscodeUtils';
 import { getDefaultConfig } from 'src/icons/configUtils';
 import { colorMixerState } from 'src/panels/colorMixerState';
+import { associationKey, associationRows, associationSetting, associationValue, bundledIcons, drawIcons, isAssociationKind, withAssociation } from 'src/panels/associations';
 import { ICON_LOOK_KEYS, iconLookPreview, normalizeIconDraft } from 'src/panels/iconLookPreview';
 import { productMixerState } from 'src/panels/productMixerState';
 import { ISLANDS_PRODUCT_THEME_ID } from 'src/productIcons/islandsProductTheme';
@@ -29,6 +30,7 @@ import { ColorThemeKind, commands, ConfigurationTarget, FileType, Uri, ViewColum
 import type { AtomConfig, LayerMode } from 'src/@types/config';
 import type { PreviewFont, PreviewIcon } from 'src/helpers/themePreview';
 import type { InstalledIconTheme } from 'src/helpers/vscodeUtils';
+import type { AssociationKind } from 'src/panels/associations';
 import type { IconLook, IconLookKey, IconLookPreview } from 'src/panels/iconLookPreview';
 import type { Disposable, ExtensionContext, MessageItem, Webview, WebviewPanel } from 'vscode';
 
@@ -95,12 +97,18 @@ type ViewMessage =
   | { byName: unknown; type: 'byName' }
   | { byName: unknown; type: 'productByName' }
   | { draft: unknown; id: unknown; type: 'iconPreview' }
+  | { icons: unknown; id: unknown; type: 'icons' }
+  | { id: unknown; type: 'chooseSvg' }
+  | { key: unknown; kind: unknown; previous?: unknown; type: 'association'; value: unknown }
   | { key: unknown; on: unknown; type: 'notice' }
   | { layers: unknown; type: 'colorLayers' | 'layers' | 'productLayers' }
   | { samples: unknown; type: 'samples' }
   | { settings: unknown; type: 'iconLook' }
   | { targets: unknown; type: 'accentTargets' }
   | { type: 'defaultSamples' | 'ready' | 'reload' | 'workspaceSamples' };
+
+/** The most icons drawn for one request of the page: a page of choices */
+const MAX_DRAWN_ICONS = 120;
 
 const TRANSLATED = [
   'accent',
@@ -264,10 +272,34 @@ const TRANSLATED = [
   'styleGlossyHint',
   'styleTile',
   'styleTileHint',
+  'keywordsNames',
+  'kindFiles',
+  'kindFolders',
+  'kindLanguages',
+  'namesAdd',
+  'namesCancel',
+  'namesChange',
+  'namesChosen',
+  'namesEdit',
+  'namesHint',
+  'namesKeyFiles',
+  'namesKeyFolders',
+  'namesKeyLanguages',
+  'namesKind',
+  'namesMissing',
+  'namesNoIcon',
+  'namesNoMatch',
+  'namesNone',
+  'namesSave',
+  'namesSearchIcon',
+  'namesSvg',
+  'namesSvgHint',
+  'namesUnknown',
+  'pageNames',
 ] as const;
 
 /** The pages of the settings window: the mixers keep the ids of the tabs they were (`openThemeMixer` takes them) */
-export const SETTINGS_PAGES = ['overview', 'general', 'accent', 'colors', 'files', 'icons', 'product'] as const;
+export const SETTINGS_PAGES = ['overview', 'general', 'accent', 'colors', 'files', 'names', 'icons', 'product'] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 export const isSettingsPage = (value: unknown): value is SettingsPage => (SETTINGS_PAGES as readonly unknown[]).includes(value);
 
@@ -417,6 +449,18 @@ export class ThemeMixerPanel {
           await this.postIconPreview(message.draft, message.id);
           break;
         }
+        case 'association': {
+          this.writeAssociation(message.kind, message.key, message.value, message.previous);
+          break;
+        }
+        case 'icons': {
+          await this.postIcons(message.icons, message.id);
+          break;
+        }
+        case 'chooseSvg': {
+          await this.chooseSvg(message.id);
+          break;
+        }
         case 'iconLook': {
           this.writeIconLook(message.settings);
           break;
@@ -495,6 +539,19 @@ export class ThemeMixerPanel {
     await (allowed ? commands.executeCommand(`${EXTENSION_KEY}.${command}`, argument) : commands.executeCommand(`${EXTENSION_KEY}.${command}`));
   }
 
+  /** The page of the names: the rows of each setting, the bundled icons, and the language ids of the installed extensions */
+  private associationsState() {
+    const icons = bundledIcons(join(getExtensionPath(), 'iconGenerator'));
+    const lookup = getLanguageLookup();
+    return {
+      files: associationRows('files', configService.filesAssociations, icons),
+      folders: associationRows('folders', configService.foldersAssociations, icons),
+      icons,
+      languageIds: [...new Set([...Object.values(lookup.extensions), ...Object.values(lookup.fileNames)])].sort((a, b) => a.localeCompare(b, 'en')),
+      languages: associationRows('languages', configService.languagesAssociations, icons),
+    };
+  }
+
   /** The settings of the page of the file icons as they are now (the folder color of the setting, not of the accent) */
   private static iconLook(): IconLook {
     return {
@@ -540,6 +597,48 @@ export class ThemeMixerPanel {
       logger.error(`Theme mixer: preview of the icons: ${String(error)}`);
     }
     this.panel.webview.postMessage({ id, preview, type: 'iconPreview' }).then(undefined, (error: unknown) => logger.error(String(error)));
+  }
+
+  /**
+   * A name given an icon (`value` a bundled icon or an svg file), or none (`value` null), in the setting of its kind,
+   * where that setting is set. A value that is not an icon is not written.
+   */
+  private writeAssociation(kind: unknown, key: unknown, value: unknown, previous: unknown) {
+    if (!isAssociationKind(kind)) return;
+    const name = associationKey(key);
+    if (!name) return;
+    const icon = value === null ? undefined : associationValue(kind, value, bundledIcons(join(getExtensionPath(), 'iconGenerator')));
+    if (value !== null && !icon) return;
+
+    const setting = associationSetting(kind);
+    const next = withAssociation(kind, configService[setting], name, icon, typeof previous === 'string' ? previous : undefined);
+    configService.setConfigValueWhereDefined(setting, Object.keys(next).length > 0 ? next : undefined, ConfigurationTarget.Workspace);
+  }
+
+  /** Draw icons the page asks for (the rows and the choices of its editor of names) with the settings as they are */
+  private async postIcons(value: unknown, id: unknown) {
+    const requests = (Array.isArray(value) ? value : [])
+      .slice(0, MAX_DRAWN_ICONS)
+      .filter((item): item is { kind: AssociationKind; value: string } =>
+        Boolean(item) && isAssociationKind((item as { kind?: unknown }).kind) && typeof (item as { value?: unknown }).value === 'string');
+    const extensionPath = getExtensionPath();
+    let icons: Record<string, string | null> = {};
+    try {
+      icons = await drawIcons(configService.getIconSettings(), requests, {
+        light: [ColorThemeKind.Light, ColorThemeKind.HighContrastLight].includes(window.activeColorTheme.kind),
+        paths: { dist: join(extensionPath, 'dist'), iconGenerator: join(extensionPath, 'iconGenerator') },
+      });
+    } catch (error) {
+      logger.error(`Theme mixer: icons of the names: ${String(error)}`);
+    }
+    this.panel.webview.postMessage({ icons, id, type: 'icons' }).then(undefined, (error: unknown) => logger.error(String(error)));
+  }
+
+  /** The user picks an svg file for a name: its path goes back to the page, which writes it with the name */
+  private async chooseSvg(id: unknown) {
+    const picked = await window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: false, filters: { SVG: ['svg'] } });
+    const path = picked?.[0]?.fsPath;
+    if (path) this.panel.webview.postMessage({ id, path, type: 'chosenSvg' }).then(undefined, (error: unknown) => logger.error(String(error)));
   }
 
   /** The layers as the page lists them, in their order, written to the setting */
@@ -672,6 +771,8 @@ export class ThemeMixerPanel {
 
     return {
       active: isOwnIconTheme(configService.iconTheme),
+      // the names given an icon, the bundled icons they can get, and the language ids known
+      associations: this.associationsState(),
       byName,
       colorActive: COLOR_THEMES.some((info) => info.label === selectedColorTheme),
       colors,

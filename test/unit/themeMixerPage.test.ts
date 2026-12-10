@@ -308,6 +308,152 @@ describe('the page of the theme mixer', () => {
     });
   });
 
+  describe('the page of the names', () => {
+    const open = (change: (state: MixerState) => void = () => undefined) => {
+      const state = mixerState();
+      change(state);
+      page.receive({ page: 'names', type: 'page' });
+      page.show(state);
+      return state;
+    };
+    const editor = () => page.one('.names-editor');
+    const keyField = () => page.one<HTMLInputElement>('input.names-key');
+    const searchField = () => page.one<HTMLInputElement>('input.names-search');
+    const choices = () => page.all('.choice > span:last-child').map((item) => item.textContent);
+    const choice = (name: string) => page.all('.choice').find((item) => item.textContent === name) as HTMLElement;
+    const rows = (title: string) => page.all('table.names tr', page.section(title));
+    const kindSelect = () => page.one<HTMLSelectElement>('select', editor());
+    const icon = 'data:image/svg+xml;base64,AA==';
+
+    it('lists the names of each kind with what is wrong with them, and their icons drawn by the extension', () => {
+      open((state) => {
+        state.associations.files = [
+          { key: '*.tpl', state: 'ok', value: 'markdown' },
+          { key: 'notes.txt', state: 'unknown', value: 'markdwn' },
+        ];
+        state.associations.folders = [{ key: 'old', state: 'missing', value: 'C:/box.svg' }];
+      });
+      assert.deepEqual(rows('kindFiles').map((row) => [page.one('code', row).textContent, page.one('.value', row).textContent, page.one('.warning-text', row).textContent]), [
+        ['*.tpl', 'markdown', ''],
+        ['notes.txt', 'markdwn', 'namesUnknown'],
+      ]);
+      assert.equal(page.one('.warning-text', rows('kindFolders')[0]).textContent, 'namesMissing');
+      assert.equal(page.one('.empty', page.section('kindLanguages')).textContent, 'namesNone');
+
+      // one request for the icons of the rows and of the choices
+      const [request] = page.sent('icons');
+      assert.equal(page.sent('icons').length, 1);
+      assert.deepEqual((request.icons as Array<{ kind: string; value: string }>).map((item) => `${item.kind}:${item.value}`), [
+        'files:markdown', 'files:python', 'files:pythonTest', 'files:typeScript', 'files:markdwn', 'folders:C:/box.svg',
+      ]);
+      assert.equal(page.all('img.look-icon').length, 0);
+
+      page.receive({ icons: { 'files:markdown': icon, 'files:markdwn': null, 'folders:C:/box.svg': null }, id: request.id, type: 'icons' });
+      assert.equal(page.all('img.look-icon', page.section('kindFiles')).length, 1);
+      assert.equal(page.all('img.look-icon', choice('markdown')).length, 1);
+      // nothing asked twice
+      assert.equal(page.sent('icons').length, 1);
+
+      // a new state: the icons are asked again, the ones shown stay until they come, and an older answer is dropped
+      open();
+      assert.equal(page.sent('icons').length, 2);
+      assert.equal(page.all('img.look-icon', choice('markdown')).length, 1);
+      page.receive({ icons: { 'files:python': icon }, id: request.id, type: 'icons' });
+      assert.equal(page.all('img.look-icon', choice('python')).length, 0);
+    });
+
+    it('gives a name an icon found by searching', () => {
+      open();
+      assert.equal(page.one('h2', editor()).textContent, 'namesAdd');
+      assert.equal(page.button('add', editor()).disabled, true);
+
+      page.type(keyField(), 'Makefile');
+      page.type(searchField(), 'TEST');
+      assert.deepEqual(choices(), ['pythonTest']);
+      page.type(searchField(), 'py');
+      assert.deepEqual(choices(), ['python', 'pythonTest']);
+      page.type(searchField(), 'script');
+      assert.deepEqual(choices(), ['typeScript']);
+      page.type(searchField(), 'zzz');
+      assert.equal(page.one('.empty', editor()).textContent, 'namesNoMatch');
+      // the fields are the same ones: they keep their focus while the page is drawn again
+      assert.equal(page.one('input.names-key'), keyField());
+
+      page.type(searchField(), 'py');
+      page.click(choice('python'));
+      assert.equal(choice('python').getAttribute('aria-pressed'), 'true');
+      assert.equal(page.one('code', page.one('.chosen')).textContent, 'python');
+      page.click(page.button('add', editor()));
+      assert.deepEqual(page.last('association'), { key: 'Makefile', kind: 'files', type: 'association', value: 'python' });
+      assert.equal(page.pending, true);
+      assert.deepEqual([keyField().value, searchField().value, page.button('add', editor()).disabled], ['', '', true]);
+    });
+
+    it('offers the folder icons for folders and the language ids for languages', () => {
+      open();
+      page.click(choice('python'));
+      page.choose(kindSelect(), 'folders');
+      assert.deepEqual(choices(), ['database', 'src', 'tests']);
+      assert.equal(page.all('code', page.one('.chosen')).length, 0);
+      assert.equal(keyField().placeholder, 'namesKeyFolders');
+      assert.equal(keyField().getAttribute('list'), null);
+
+      page.choose(kindSelect(), 'languages');
+      assert.equal(keyField().getAttribute('list'), 'names-languages');
+      assert.deepEqual(page.all<HTMLOptionElement>('#names-languages option').map((option) => option.value), ['python', 'typescript']);
+    });
+
+    it('changes a row: in its setting, or moved to another kind', () => {
+      open((state) => {
+        state.associations.files = [{ key: 'main.py', state: 'ok', value: 'python' }];
+      });
+      page.click(page.button('namesChange', rows('kindFiles')[0]));
+      assert.equal(page.one('h2', editor()).textContent, 'namesEdit');
+      assert.deepEqual([kindSelect().value, keyField().value], ['files', 'main.py']);
+      page.type(keyField(), 'app.py');
+      page.click(choice('pythonTest'));
+      page.click(page.button('namesSave', editor()));
+      assert.deepEqual(page.last('association'), { key: 'app.py', kind: 'files', previous: 'main.py', type: 'association', value: 'pythonTest' });
+      assert.equal(page.one('h2', editor()).textContent, 'namesAdd');
+
+      page.click(page.button('namesChange', rows('kindFiles')[0]));
+      page.choose(kindSelect(), 'folders');
+      page.click(choice('src'));
+      page.click(page.button('namesSave', editor()));
+      assert.deepEqual(page.sent('association').slice(-2), [
+        { key: 'main.py', kind: 'files', type: 'association', value: null },
+        { key: 'main.py', kind: 'folders', type: 'association', value: 'src' },
+      ]);
+
+      page.click(page.button('namesChange', rows('kindFiles')[0]));
+      page.click(page.button('namesCancel', editor()));
+      assert.deepEqual([page.one('h2', editor()).textContent, keyField().value], ['namesAdd', '']);
+    });
+
+    it('removes a row', () => {
+      open((state) => {
+        state.associations.languages = [{ key: 'python', state: 'ok', value: 'python' }];
+      });
+      page.click(page.button('remove', rows('kindLanguages')[0]));
+      assert.deepEqual(page.last('association'), { key: 'python', kind: 'languages', type: 'association', value: null });
+    });
+
+    it('takes an svg file the user picks, for the last request only', () => {
+      open();
+      page.type(keyField(), 'logo.txt');
+      page.click(page.button('namesSvg', editor()));
+      page.click(page.button('namesSvg', editor()));
+      assert.deepEqual(page.sent('chooseSvg'), [{ id: 1, type: 'chooseSvg' }, { id: 2, type: 'chooseSvg' }]);
+
+      page.receive({ id: 1, path: 'C:/old.svg', type: 'chosenSvg' });
+      assert.equal(page.all('code', page.one('.chosen')).length, 0);
+      page.receive({ id: 2, path: 'C:/icons/logo.svg', type: 'chosenSvg' });
+      assert.equal(page.one('.chosen code').textContent, 'C:/icons/logo.svg');
+      page.click(page.button('add', editor()));
+      assert.deepEqual(page.last('association'), { key: 'logo.txt', kind: 'files', type: 'association', value: 'C:/icons/logo.svg' });
+    });
+  });
+
   describe('the pages and their navigation', () => {
     const navigation = (target: MixerPage = page) => target.all('.nav-list > *').map((item) => item.textContent);
     const titles = () => page.all('section h2').map((title) => title.textContent);
@@ -321,7 +467,7 @@ describe('the page of the theme mixer', () => {
 
       assert.equal(page.one('h1').textContent, 'pageOverview');
       assert.deepEqual(titles(), ['kit', 'presetsTitle']);
-      assert.deepEqual(navigation(), ['pageOverview', 'pageGeneral', 'groupColors', 'pageAccent', 'pageColors', 'groupIcons', 'pageFiles', 'pageIcons', 'pageProduct']);
+      assert.deepEqual(navigation(), ['pageOverview', 'pageGeneral', 'groupColors', 'pageAccent', 'pageColors', 'groupIcons', 'pageFiles', 'pageNames', 'pageIcons', 'pageProduct']);
       assert.deepEqual(crumbs(), ['Cool Theme Kit', 'pageOverview']);
       assert.equal(page.button('pageOverview', page.one('nav')).getAttribute('aria-current'), 'page');
     });
@@ -335,6 +481,7 @@ describe('the page of the theme mixer', () => {
         ['pageGeneral', ['notices', 'presetsTitle', 'maintenance'], 'general'],
         ['pageIcons', ['layers', 'byName', 'preview'], 'icons'],
         ['pageFiles', ['iconStyle', 'roleMarks', 'folderTheme', 'effects'], 'files'],
+        ['pageNames', ['namesAdd', 'kindFiles', 'kindFolders', 'kindLanguages'], 'names'],
       ];
       for (const [label, sections, id] of pages) {
         page.click(page.button(label, page.one('nav')));
@@ -406,7 +553,7 @@ describe('the page of the theme mixer', () => {
       const select = page.one<HTMLSelectElement>('select.page-select');
       assert.deepEqual(
         page.all<HTMLOptionElement>('option', select).map((option) => option.textContent),
-        ['pageOverview', 'pageGeneral', 'groupColors › pageAccent', 'groupColors › pageColors', 'groupIcons › pageFiles', 'groupIcons › pageIcons', 'groupIcons › pageProduct'],
+        ['pageOverview', 'pageGeneral', 'groupColors › pageAccent', 'groupColors › pageColors', 'groupIcons › pageFiles', 'groupIcons › pageNames', 'groupIcons › pageIcons', 'groupIcons › pageProduct'],
       );
       assert.equal(select.value, 'icons');
 
@@ -419,7 +566,7 @@ describe('the page of the theme mixer', () => {
       const state = { ...mixerState(), active: false, colorActive: false, productActive: false };
       page.show(state);
       assert.equal(page.one('.warning').textContent, 'inactive');
-      for (const [label, warning] of [['pageAccent', 'colorInactive'], ['pageColors', 'colorInactive'], ['pageProduct', 'productInactive'], ['pageFiles', 'inactive']]) {
+      for (const [label, warning] of [['pageAccent', 'colorInactive'], ['pageColors', 'colorInactive'], ['pageProduct', 'productInactive'], ['pageFiles', 'inactive'], ['pageNames', 'inactive']]) {
         page.click(page.button(label, page.one('nav')));
         assert.equal(page.one('.warning').textContent, warning);
       }
@@ -458,7 +605,7 @@ describe('the page of the theme mixer', () => {
         assert.deepEqual(navigation(), ['pageGeneral']);
 
         page.type(search(), '');
-        assert.equal(navigation().length, 9);
+        assert.equal(navigation().length, 10);
       });
 
       it('finds a Korean word typed in any composition', () => {
@@ -489,7 +636,7 @@ describe('the page of the theme mixer', () => {
 
         page.key(search(), 'Escape');
         assert.equal(search().value, '');
-        assert.equal(navigation().length, 9);
+        assert.equal(navigation().length, 10);
       });
 
       it('keeps the field, its text and its focus when the page is drawn again', () => {

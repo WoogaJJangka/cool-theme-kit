@@ -39,7 +39,7 @@
   let pendingTimer = 0;
 
   const send = (/** @type {any} */ message) => {
-    if (['accentColor', 'accentTargets', 'byName', 'colorByKey', 'colorLayers', 'iconLook', 'layers', 'notice', 'productByName', 'productLayers'].includes(message.type)) {
+    if (['accentColor', 'accentTargets', 'association', 'byName', 'colorByKey', 'colorLayers', 'iconLook', 'layers', 'notice', 'productByName', 'productLayers'].includes(message.type)) {
       document.body.classList.add('pending');
       clearTimeout(pendingTimer);
       pendingTimer = setTimeout(() => document.body.classList.remove('pending'), 30_000);
@@ -1049,6 +1049,229 @@
     return [warning(state.active, 'inactive'), h('div', { className: 'look' }, [controls, h('aside', { className: 'look-side' }, [lookPreviewBox])]), lookBar];
   };
 
+  // ---------------------------------------------------------------- Names: an icon of their own
+
+  /** The kinds of names, their title, and what the field of the name asks for */
+  const NAME_KINDS = [
+    ['files', 'kindFiles', 'namesKeyFiles'],
+    ['folders', 'kindFolders', 'namesKeyFolders'],
+    ['languages', 'kindLanguages', 'namesKeyLanguages'],
+  ];
+  /** The most icons offered at once: the others are found by searching */
+  const CHOICES = 60;
+
+  /** The name being given an icon; `previous`: the row being changed (its kind and name) */
+  /** @type {{ kind: string, key: string, value: string, previous?: { kind: string, key: string } }} */
+  const editor = { kind: 'files', key: '', value: '' };
+  let iconQuery = '';
+  /** The icons drawn by the extension, by `<kind>:<value>`: dropped with each state, which may change how they look */
+  /** @type {Record<string, string | null>} */
+  let drawn = {};
+  /** The icons of the state before, shown until those of this state come: no blank icons for a moment */
+  /** @type {Record<string, string | null>} */
+  let stale = {};
+  const asked = new Set();
+  let iconsId = 0;
+  /** The answers to the requests made before the last state are of other settings */
+  let iconsSince = 0;
+  let svgId = 0;
+
+  const iconKey = (/** @type {string} */ kind, /** @type {string} */ value) => `${kind}:${value}`;
+
+  /** An icon drawn by the extension, or its place while it is asked for */
+  const drawnIcon = (/** @type {string} */ kind, /** @type {string} */ value, /** @type {any[]} */ wanted) => {
+    const key = iconKey(kind, value);
+    if (drawn[key] === undefined) wanted.push({ kind, value });
+    const src = drawn[key] === undefined ? stale[key] : drawn[key];
+    return src ? h('img', { alt: '', className: 'look-icon', src }) : h('span', { className: 'look-icon none' });
+  };
+
+  /** Ask for the icons not drawn yet, in one request */
+  const askIcons = (/** @type {Array<{ kind: string, value: string }>} */ wanted) => {
+    const missing = [];
+    for (const icon of wanted) {
+      const key = iconKey(icon.kind, icon.value);
+      if (asked.has(key) || missing.length === 120) continue;
+      asked.add(key);
+      missing.push(icon);
+    }
+    if (missing.length === 0) return;
+    iconsId += 1;
+    vscode.postMessage({ icons: missing, id: iconsId, type: 'icons' });
+  };
+
+  /** The icons a name of the kind can get that match the search: the names starting with it first */
+  const iconChoices = () => {
+    const list = state.associations.icons[editor.kind === 'folders' ? 'folders' : 'files'];
+    const query = fold(iconQuery.trim());
+    if (!query) return list.slice(0, CHOICES);
+    const found = list.filter((/** @type {string} */ name) => fold(name).includes(query));
+    return [...found.filter((/** @type {string} */ name) => fold(name).startsWith(query)), ...found.filter((/** @type {string} */ name) => !fold(name).startsWith(query))].slice(0, CHOICES);
+  };
+
+  // The fields of the editor are made once: the page is drawn again on each state and answer, and they keep their focus
+  const kindSelect = /** @type {HTMLSelectElement} */ (h('select', {
+    onChange: (/** @type {Event} */ event) => {
+      editor.kind = /** @type {HTMLSelectElement} */ (event.target).value;
+      // a bundled icon of files is no folder icon: the icon is chosen again
+      if (!/\.svg$/i.test(editor.value)) editor.value = '';
+      refreshNames();
+    },
+  }));
+  const keyInput = /** @type {HTMLInputElement} */ (h('input', {
+    className: 'names-key',
+    list: 'names-languages',
+    onInput: (/** @type {Event} */ event) => {
+      editor.key = /** @type {HTMLInputElement} */ (event.target).value;
+      refreshNames();
+    },
+    spellcheck: false,
+    type: 'text',
+  }));
+  const languageList = h('datalist', { id: 'names-languages' });
+  const iconSearch = /** @type {HTMLInputElement} */ (h('input', {
+    className: 'names-search',
+    onInput: (/** @type {Event} */ event) => {
+      iconQuery = /** @type {HTMLInputElement} */ (event.target).value;
+      refreshNames();
+    },
+    spellcheck: false,
+    type: 'search',
+  }));
+  const choicesBox = h('div', { className: 'choices' });
+  const chosenBox = h('div', { className: 'row chosen' });
+  const editorTitle = h('h2');
+  const editorSection = h('section', { className: 'names-editor' }, [
+    editorTitle,
+    h('p', { className: 'hint names-hint' }),
+    h('div', { className: 'row' }, [kindSelect, keyInput, languageList]),
+    iconSearch,
+    choicesBox,
+    chosenBox,
+  ]);
+  const namesRows = h('div', { className: 'names-rows' });
+
+  const resetEditor = () => {
+    editor.key = '';
+    editor.value = '';
+    editor.previous = undefined;
+    iconQuery = '';
+    keyInput.value = '';
+    iconSearch.value = '';
+  };
+
+  const saveName = () => {
+    const key = editor.key.trim();
+    if (!key || !editor.value) return;
+    const previous = editor.previous;
+    // a row moved to another kind leaves its setting
+    if (previous && previous.kind !== editor.kind) send({ key: previous.key, kind: previous.kind, type: 'association', value: null });
+    send({
+      key,
+      kind: editor.kind,
+      ...(previous && previous.kind === editor.kind ? { previous: previous.key } : {}),
+      type: 'association',
+      value: editor.value,
+    });
+    resetEditor();
+    refreshNames();
+  };
+
+  /** The rows of a kind: their icon, name and icon name, with what to do with them */
+  const nameRows = (/** @type {string} */ kind, /** @type {string} */ title, /** @type {any[]} */ wanted) => {
+    /** @type {Array<{ key: string, state: string, value: string }>} */
+    const rows = state.associations[kind];
+    return h('section', {}, [
+      h('h2', { text: t(title) }),
+      rows.length === 0
+        ? h('p', { className: 'empty', text: t('namesNone') })
+        : h('table', { className: 'names' }, [
+            h('tbody', {}, rows.map((row) =>
+              h('tr', { className: row.state === 'ok' ? '' : 'broken' }, [
+                h('td', {}, [drawnIcon(kind, row.value, wanted)]),
+                h('td', {}, [h('code', { text: row.key })]),
+                h('td', { className: 'value', text: row.value, title: row.value }),
+                h('td', { className: 'warning-text', text: row.state === 'ok' ? '' : t(row.state === 'missing' ? 'namesMissing' : 'namesUnknown') }),
+                h('td', { className: 'actions' }, [
+                  button(t('namesChange'), () => {
+                    Object.assign(editor, { key: row.key, kind, previous: { key: row.key, kind }, value: row.value });
+                    keyInput.value = row.key;
+                    refreshNames();
+                    window.scrollTo(0, 0);
+                    keyInput.focus();
+                  }, { className: 'link' }),
+                  button(t('remove'), () => send({ key: row.key, kind, type: 'association', value: null }), { className: 'link' }),
+                ]),
+              ]),
+            )),
+          ]),
+    ]);
+  };
+
+  /** The editor and the rows, without making the fields again */
+  const refreshNames = () => {
+    if (!state || !state.associations) return;
+    /** @type {any[]} */
+    const wanted = [];
+    const kind = NAME_KINDS.find((item) => item[0] === editor.kind) || NAME_KINDS[0];
+
+    editorTitle.textContent = t(editor.previous ? 'namesEdit' : 'namesAdd');
+    /** @type {HTMLElement} */ (editorSection.querySelector('.names-hint')).textContent = t('namesHint');
+    kindSelect.replaceChildren(...NAME_KINDS.map(([id, title]) => h('option', { selected: id === editor.kind, text: t(title), value: id })));
+    kindSelect.setAttribute('aria-label', t('namesKind'));
+    keyInput.placeholder = t(kind[2]);
+    keyInput.setAttribute('aria-label', t(kind[2]));
+    // the language ids are offered for languages only
+    if (editor.kind === 'languages') keyInput.setAttribute('list', 'names-languages');
+    else keyInput.removeAttribute('list');
+    languageList.replaceChildren(...state.associations.languageIds.map((/** @type {string} */ id) => h('option', { value: id })));
+    iconSearch.placeholder = t('namesSearchIcon');
+    iconSearch.setAttribute('aria-label', t('namesSearchIcon'));
+
+    const choices = iconChoices();
+    choicesBox.replaceChildren(
+      ...(choices.length === 0
+        ? [h('p', { className: 'empty', text: t('namesNoMatch') })]
+        : choices.map((/** @type {string} */ name) =>
+            h('button', {
+              'aria-pressed': String(name === editor.value),
+              className: name === editor.value ? 'choice selected' : 'choice',
+              onClick: () => {
+                editor.value = name;
+                refreshNames();
+              },
+              title: name,
+              type: 'button',
+            }, [drawnIcon(editor.kind, name, wanted), h('span', { text: name })]),
+          )),
+    );
+
+    /** @type {Array<Node | undefined>} */
+    const chosen = [
+      h('span', { className: 'hint', text: `${t('namesChosen')} ` }),
+      editor.value ? h('code', { text: editor.value }) : h('span', { className: 'hint', text: t('namesNoIcon') }),
+      button(t('namesSvg'), () => {
+        svgId += 1;
+        vscode.postMessage({ id: svgId, type: 'chooseSvg' });
+      }, { title: t('namesSvgHint') }),
+      h('span', { className: 'spacer' }),
+      editor.previous ? button(t('namesCancel'), () => {
+        resetEditor();
+        refreshNames();
+      }) : undefined,
+      button(t(editor.previous ? 'namesSave' : 'add'), saveName, { className: 'primary', disabled: !editor.key.trim() || !editor.value }),
+    ];
+    chosenBox.replaceChildren(...chosen.filter((child) => child !== undefined));
+
+    namesRows.replaceChildren(...NAME_KINDS.map(([id, title]) => nameRows(id, title, wanted)));
+    askIcons(wanted);
+  };
+
+  const namesPage = () => {
+    refreshNames();
+    return [warning(state.active, 'inactive'), editorSection, namesRows];
+  };
+
   /**
    * The pages, in the order of the navigation: their group, the words a search finds them by (their title, keywords
    * and the titles of their sections), and their content
@@ -1089,6 +1312,13 @@
       words: [t('keywordsFiles'), t('iconStyle'), t('roleMarks'), t('folderTheme'), t('effects')],
     },
     {
+      content: namesPage,
+      group: t('groupIcons'),
+      id: 'names',
+      label: t('pageNames'),
+      words: [t('keywordsNames'), t('kindFiles'), t('kindFolders'), t('kindLanguages')],
+    },
+    {
       content: () => [warning(state.active, 'inactive'), layersSection(), byNameSection(), previewSection()],
       group: t('groupIcons'),
       id: 'icons',
@@ -1103,7 +1333,7 @@
       words: [t('keywordsProduct'), t('productLayers'), t('productByName')],
     },
   ];
-  const PAGE_IDS = ['overview', 'general', 'accent', 'colors', 'files', 'icons', 'product'];
+  const PAGE_IDS = ['overview', 'general', 'accent', 'colors', 'files', 'names', 'icons', 'product'];
   if (!PAGE_IDS.includes(page)) page = 'overview';
 
   // The same text in any case and composition: a Korean word typed on a Mac (NFD) finds the one of the strings (NFC)
@@ -1229,6 +1459,20 @@
       if (state) render();
       return;
     }
+    if (message?.type === 'icons') {
+      if (typeof message.id === 'number' && message.id > iconsSince && message.icons) {
+        Object.assign(drawn, message.icons);
+        refreshNames();
+      }
+      return;
+    }
+    if (message?.type === 'chosenSvg') {
+      if (message.id === svgId && typeof message.path === 'string') {
+        editor.value = message.path;
+        refreshNames();
+      }
+      return;
+    }
     if (message?.type === 'iconPreview') {
       // an answer to an earlier draft is not shown
       if (message.id === previewId) {
@@ -1240,6 +1484,11 @@
     if (message?.type !== 'state') return;
     state = message.state;
     pruneDraft();
+    // the icons may look different with these settings
+    stale = { ...stale, ...drawn };
+    drawn = {};
+    asked.clear();
+    iconsSince = iconsId;
     clearTimeout(pendingTimer);
     document.body.classList.remove('pending');
     loadFonts(state.fonts);
