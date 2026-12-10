@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file. Dates are d
 
 #### Unreleased
 
+- feat: an **Icons by name** page in the settings window, to give file names, extensions, folder names and language ids
+  an icon of their own (`filesAssociations`, `foldersAssociations`, `languagesAssociations`) without writing json: the
+  bundled icons are searched by name and shown as they look with your settings, or an svg file is picked. Names whose
+  icon is not there are marked as not used.
 - feat: a settings window, **Cool Theme Kit: Open Settings**. Mix Themes becomes its pages: on the left the list of
   pages (Overview, General, Colors: Accent color and the color themes, Icons: the file icons and the product icons)
   with a search field that finds a page by its title, its sections and keywords in English and Korean, and a list of
