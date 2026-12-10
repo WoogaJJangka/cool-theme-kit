@@ -8,6 +8,28 @@ import { isPermissionError } from 'src/helpers/readOnly';
 
 type Rename = (from: string, to: string) => void;
 
+/**
+ * Keep the file open for a moment, as VS Code or the antivirus reading it does: on Windows a rename over it is refused
+ * with EPERM meanwhile. Gives back what closes it at once.
+ */
+const holdOpen = (path: string, milliseconds: number) => {
+  const reader = openSync(path, 'r');
+  let open = true;
+  const close = () => {
+    if (!open) return;
+    open = false;
+    closeSync(reader);
+  };
+  const timer = setTimeout(close, milliseconds);
+  return () => {
+    clearTimeout(timer);
+    close();
+  };
+};
+
+/** How long the writes wait in all before they give up, in ms */
+const waited = (retries: number) => Array.from({ length: retries }, (_, attempt) => retryDelay(attempt)).reduce((sum, delay) => sum + delay, 0);
+
 /** The error of a rename the file system refuses */
 const refusal = (code: string) => Object.assign(new Error(`${code}: operation not permitted, rename`), { code });
 
@@ -68,17 +90,11 @@ describe('writeFileAtomic over a file that is held open', () => {
 
   it('writes over a file that a reader closes a moment later', async () => {
     // a real handle: on Windows the rename over an open file is refused with EPERM, elsewhere it works at once
-    const reader = openSync(target, 'r');
-    const closing = setTimeout(() => closeSync(reader), 50);
+    const release = holdOpen(target, 50);
     try {
       assert.equal(await writeFileAtomicAsync(target, 'new'), true);
     } finally {
-      clearTimeout(closing);
-      try {
-        closeSync(reader);
-      } catch {
-        // closed by the timer
-      }
+      release();
     }
     assert.equal(readFileSync(target, 'utf8'), 'new');
     assert.deepEqual(files(), ['theme.json']);
@@ -97,7 +113,6 @@ describe('writeFileAtomic over a file that is held open', () => {
   });
 
   it('waits a bounded time, and a short one where it keeps the extension host waiting', () => {
-    const waited = (retries: number) => Array.from({ length: retries }, (_, attempt) => retryDelay(attempt)).reduce((sum, delay) => sum + delay, 0);
     assert.equal(waited(RENAME_RETRIES_SYNC), 150);
     assert.equal(waited(RENAME_RETRIES), 1270);
 
