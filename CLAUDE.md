@@ -3,8 +3,9 @@
 `AtomMaterialUI/a-file-icon-vscode`(VS Code용 Atom Material Icons, 2025-01 이후 방치)의 포크. 마켓 표시 이름 "Cool Theme Kit"("Cool Theme" 은 Marketplace 에 이미 있어 게시가 거부돼 2026-11-20 바꿈)
 (확장 ID `woogajjangka.cool-theme-kit`, 0.1.0(2026-11-21, 새 식별자의 첫 버전)부터. 그 전(1.0.0~1.3.0) `woogajjangka.cool-icon-vscode` 는 Marketplace 에서 지웠고,
 둘 다 설치돼 있으면 `services/OldExtensionService` 가 옛 것을 지우라고 권한다. 저장소도 같은 날 `WoogaJJangka/cool-theme-kit` 으로 바꿈).
-- 이름 규칙: 확장·명령 분류·설정 제목·알림 = "Cool Theme Kit"(단 `package.json` `displayName` 은 임시로 "Cool Theme Kit (JetBrains Look)":
-  Marketplace 가 지운 옛 확장의 표시 이름 "Cool Theme Kit" 을 계속 잡고 있어 2026-11-21 0.1.0 게시가 네 번 거부됨. 풀리면 되돌린다), 파일 아이콘 테마 = "Cool Icons", 색 = "Cool Islands Dark/Light",
+- 이름 규칙: 확장(`package.json` `displayName` 도)·명령 분류·설정 제목·알림 = "Cool Theme Kit"(2026-11-21 부터 `displayName` 은
+  Marketplace 가 지운 옛 확장의 표시 이름을 잡고 있어 "Cool Theme Kit (JetBrains Look)" 이었다. 2026-12-10 사용자 결정으로 꼬리표를
+  버림: 게시가 표시 이름 때문에 거부되면 이름을 바꾸지 말고 사용자에게 알린다), 파일 아이콘 테마 = "Cool Icons", 색 = "Cool Islands Dark/Light",
   제품 아이콘 = "Cool Islands Icons"(id `cool-islands-product-icons`)·"Cool Material Icons". 테마 id·설정 id 는 바꾸지 않는다(사용자 설정이 가리킴).
   단 파일 아이콘 테마는 2026-11-22 부터 겹치지 않는 id `cool-theme-kit-icons`(`ICON_THEME_ID`, 우리가 고를 때 쓰는 것)를 더 갖는다: 옛 id
   `a-file-icon-vscode` 는 원본 Atom Material Icons 도 기여해서 둘 다 설치되면 VS Code 가 원본을 고른다. 섞기에서 `a-file-icon-vscode` = 원본
@@ -291,6 +292,8 @@
     `metrics.json` 의 `glyphs`(구멍 판정 안 함, `"l"` = 선 글리프라 타일에서 더 크게: 긴 변 12.4·정사각 11.6). 평면 스타일은 쓰지 않는다.
     대응표에서 뺀 것: 파일 종류가 아닌 아이콘, 삽화(jenkins), 플러그인 로고가 더 나은 것(bazel·eclipse). 고정 커밋은 색 테마와 같은
     `themes/jetbrains-source.json`. Apache 2.0 의 변경 고지는 각 파일 첫 줄(`glyphNotice`)과 `assets/icons/NOTICE.md`.
+    받은 SVG 는 쓰기 전에 `src/scripts/checkedSvg.ts` 가 검사한다(허용 목록의 요소·속성만, `docs/MAINTENANCE.md` 1장 규칙 9):
+    고정 커밋을 옮긴 뒤 새 아이콘이 걸리면 아이콘을 읽어 보고 목록에 넣는다.
   - 폴더: `data-folderColor`/`data-themed` 표시가 있는 path(없으면 Material 폴더 윤곽 `M10,4H4`·`M20,18`)가 폴더 모양, 나머지가 배지.
     그 색으로 뒤판·앞판을 그리고 배지를 앞판에 글리프로 놓는다(여러 색 배지는 원래 색). 펼친 폴더는 앞판이 낮고 종이가 보인다.
     `seed` 는 구조가 달라 평면 그대로. 펼친 아이콘이 없는 폴더는 닫힌 아이콘의 배지로 펼친 유리 폴더를 그린다.

@@ -7,6 +7,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkedSvg } from 'src/scripts/checkedSvg';
 import { checkedCommit } from 'src/scripts/jetbrainsSource';
 
 import { FILE_TYPES_FOLDER, glyphNotice, JETBRAINS_GLYPHS, toGlyph } from './jetbrainsGlyphs';
@@ -23,7 +24,8 @@ const hasIcon = (name: string) => ICON_FOLDERS.some((folder) => existsSync(join(
 const download = async (commit: string, icon: string): Promise<{ file: string; svg: string }> => {
   for (const file of [`${icon}_dark.svg`, `${icon}.svg`]) {
     const response = await fetch(`https://raw.githubusercontent.com/${REPOSITORY}/${commit}/${FILE_TYPES_FOLDER}/${file}`);
-    if (response.ok) return { file, svg: await response.text() };
+    // what is at the pinned commit is still data from the network: only a plain, static SVG goes on to the repository
+    if (response.ok) return { file, svg: checkedSvg(await response.text(), file) };
     if (response.status !== 404) throw new Error(`${file}: HTTP ${response.status}`);
   }
   throw new Error(`${icon}: no such icon in ${FILE_TYPES_FOLDER}`);
