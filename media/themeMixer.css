@@ -11,6 +11,7 @@ body {
 }
 
 h1 {
+  margin: 4px 0 0.6em;
   font-size: 1.5em;
   font-weight: 600;
 }
@@ -365,32 +366,185 @@ summary {
   opacity: 0.5;
 }
 
-/* Icons / Colors tabs */
-.tabs {
-  display: flex;
-  gap: 4px;
-  margin: 0 0 12px;
-  border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+/* Layout: the pages on the left, the page on the right; a narrow window has a list of the pages instead */
+.layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 28px;
 }
 
-.tab {
-  margin-bottom: -1px;
-  padding: 6px 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+.side {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  padding-top: 16px;
+  overflow-y: auto;
+}
+
+.search {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.nav-group {
+  margin: 14px 0 4px;
+  padding: 0 8px;
   color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.nav-item {
+  display: block;
+  width: 100%;
+  margin: 1px 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--vscode-foreground);
+  background: transparent;
+  text-align: left;
+}
+
+.nav-item.nested {
+  padding-left: 16px;
+}
+
+.nav-item:hover:not(:disabled) {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.nav-item.selected,
+.nav-item.selected:hover:not(:disabled) {
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+  background: var(--vscode-list-activeSelectionBackground);
+}
+
+.page-select {
+  display: none;
+  margin: 16px 0 0;
+}
+
+@media (max-width: 720px) {
+  .layout {
+    display: block;
+  }
+
+  .side {
+    display: none;
+  }
+
+  .page-select {
+    display: block;
+  }
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 18px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.crumbs .applying {
+  font-size: 1em;
+}
+
+/* Overview: a card for each part of the kit */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  max-width: 1100px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+  border-radius: 8px;
+  background: var(--vscode-editorWidget-background);
+}
+
+.card h3 {
+  margin: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.status {
+  align-self: flex-start;
+  padding: 0 8px;
+  border: 1px solid var(--vscode-widget-border, transparent);
+  border-radius: 8px;
+  color: var(--vscode-descriptionForeground);
+  background: var(--vscode-textBlockQuote-background);
+  font-size: 0.85em;
+}
+
+.status.on {
+  border-color: transparent;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+}
+
+.card .hint {
+  margin: 0;
+  font-size: 0.9em;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+button.link {
+  padding-right: 0;
+  padding-left: 0;
+  border: 0;
+  color: var(--vscode-textLink-foreground);
   background: transparent;
 }
 
-.tab:hover:not(:disabled) {
-  color: var(--vscode-foreground);
+button.link:hover:not(:disabled) {
   background: transparent;
+  text-decoration: underline;
 }
 
-.tab.selected {
-  border-bottom-color: var(--vscode-focusBorder);
-  color: var(--vscode-foreground);
+/* General: notices and buttons with what they do */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 6px 0;
+}
+
+.row .hint {
+  margin: 0;
 }
 
 /* Colors preview: a swatch and the hex of each color, a line of code on the background of each theme */

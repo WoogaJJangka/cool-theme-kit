@@ -45,8 +45,9 @@ const withLayers = (...layers: Array<[theme: string, files: string, folders: str
 describe('the page of the theme mixer', () => {
   let page: MixerPage;
 
+  // most of these are about the mixers: they start on the page of the file icons (a new window opens on the overview)
   beforeEach(() => {
-    page = new MixerPage();
+    page = new MixerPage({ page: 'icons' });
   });
 
   afterEach(() => {
@@ -59,7 +60,7 @@ describe('the page of the theme mixer', () => {
       assert.equal(page.app.childElementCount, 0);
 
       page.show(mixerState());
-      assert.equal(page.one('h1').firstChild?.textContent, 'title');
+      assert.equal(page.one('h1').textContent, 'pageIcons');
       assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['layers', 'byName', 'preview']);
     });
 
@@ -67,24 +68,24 @@ describe('the page of the theme mixer', () => {
       page.receive({ state: mixerState(), type: 'state' }, 'https://elsewhere.test');
       assert.equal(page.app.childElementCount, 0);
 
-      page.receive({ tab: 'colors', type: 'tab' }, 'https://elsewhere.test');
+      page.receive({ page: 'colors', type: 'page' }, 'https://elsewhere.test');
       page.show(mixerState());
-      assert.equal(page.one('.tab.selected').textContent, 'tabIcons');
+      assert.equal(page.one('.nav-item.selected').textContent, 'pageIcons');
     });
 
     it('ignores what is not a message of the extension', () => {
-      for (const message of [undefined, null, 'state', 5, {}, { type: 'other' }, { tab: 'nowhere', type: 'tab' }]) page.receive(message);
+      for (const message of [undefined, null, 'state', 5, {}, { type: 'other' }, { page: 'nowhere', type: 'page' }, { tab: 'colors', type: 'tab' }]) page.receive(message);
 
       assert.equal(page.app.childElementCount, 0);
-      assert.equal(page.saved, undefined);
+      assert.deepEqual(page.saved, { page: 'icons' });
     });
 
     it('uses the strings of the extension, and shows the key of one it was not given', () => {
       const state = mixerState();
-      state.strings = { layers: '겹쳐 쓸 테마', title: '테마 섞기' };
+      state.strings = { layers: '겹쳐 쓸 테마', pageIcons: '파일 아이콘 섞기' };
       page.show(state);
 
-      assert.equal(page.one('h1').firstChild?.textContent, '테마 섞기');
+      assert.equal(page.one('h1').textContent, '파일 아이콘 섞기');
       assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['겹쳐 쓸 테마', 'byName', 'preview']);
     });
 
@@ -113,8 +114,9 @@ describe('the page of the theme mixer', () => {
       page.show(mixerState());
       const spellcheck = (field: HTMLElement) => field.getAttribute('spellcheck') ?? String(field.spellcheck);
       assert.equal(spellcheck(page.one('textarea')), 'false');
+      assert.equal(spellcheck(page.one('input.search')), 'false');
 
-      page.click(page.button('tabColors'));
+      page.click(page.button('pageAccent'));
       assert.equal(spellcheck(page.one('input.accent-hex')), 'false');
     });
 
@@ -141,56 +143,96 @@ describe('the page of the theme mixer', () => {
 
     it('does not wait for the messages that write no setting', () => {
       page.show(mixerState());
-      page.click(page.button('presets'));
       page.click(page.button('defaultSamples'));
       page.click(page.button('workspaceSamples'));
+      page.click(page.button('pageOverview'));
+      page.click(page.button('presets'));
 
-      assert.deepEqual(page.messages.slice(1), [{ type: 'choosePreset' }, { type: 'defaultSamples' }, { type: 'workspaceSamples' }]);
+      assert.deepEqual(page.messages.slice(1), [{ type: 'defaultSamples' }, { type: 'workspaceSamples' }, { command: 'choosePreset', type: 'run' }]);
       assert.equal(page.pending, false);
     });
   });
 
-  describe('the tabs', () => {
-    it('shows the sections of the tab clicked, and keeps the tab for a page loaded again', () => {
+  describe('the pages and their navigation', () => {
+    const navigation = (target: MixerPage = page) => target.all('.nav-list > *').map((item) => item.textContent);
+    const titles = () => page.all('section h2').map((title) => title.textContent);
+    const crumbs = () => page.all('.crumbs span:not(.separator):not(.applying)').map((item) => item.textContent);
+    const search = () => page.one<HTMLInputElement>('input.search');
+
+    it('opens on the overview, and lists the pages under their group', () => {
+      page.close();
+      page = new MixerPage();
       page.show(mixerState());
 
-      page.click(page.button('tabColors'));
-      assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['accent', 'colorLayers', 'colorByKey', 'colorPreview']);
-      assert.equal(page.button('tabColors').getAttribute('aria-selected'), 'true');
-      assert.equal(page.button('tabIcons').getAttribute('aria-selected'), 'false');
-      assert.equal(page.saved?.tab, 'colors');
-
-      page.click(page.button('tabProduct'));
-      assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['productLayers', 'productByName', 'productPreview']);
-      assert.equal(page.saved?.tab, 'product');
-
-      page.click(page.button('tabIcons'));
-      assert.deepEqual(page.all('section h2').map((title) => title.textContent), ['layers', 'byName', 'preview']);
+      assert.equal(page.one('h1').textContent, 'pageOverview');
+      assert.deepEqual(titles(), ['kit', 'presetsTitle']);
+      assert.deepEqual(navigation(), ['pageOverview', 'pageGeneral', 'groupColors', 'pageAccent', 'pageColors', 'groupIcons', 'pageIcons', 'pageProduct']);
+      assert.deepEqual(crumbs(), ['Cool Theme Kit', 'pageOverview']);
+      assert.equal(page.button('pageOverview', page.one('nav')).getAttribute('aria-current'), 'page');
     });
 
-    it('opens on the tab the extension asks for, before or after the state', () => {
-      page.receive({ tab: 'product', type: 'tab' });
+    it('shows the sections of the page clicked, and keeps the page for a page loaded again', () => {
+      page.show(mixerState());
+      const pages: Array<[string, string[], string]> = [
+        ['pageAccent', ['accent'], 'accent'],
+        ['pageColors', ['colorLayers', 'colorByKey', 'colorPreview'], 'colors'],
+        ['pageProduct', ['productLayers', 'productByName', 'productPreview'], 'product'],
+        ['pageGeneral', ['notices', 'presetsTitle', 'maintenance'], 'general'],
+        ['pageIcons', ['layers', 'byName', 'preview'], 'icons'],
+      ];
+      for (const [label, sections, id] of pages) {
+        page.click(page.button(label, page.one('nav')));
+        assert.equal(page.one('h1').textContent, label);
+        assert.deepEqual(titles(), sections, label);
+        assert.equal(page.one('.nav-item.selected').textContent, label);
+        assert.equal(page.all('[aria-current="page"]').length, 1);
+        assert.equal(page.saved?.page, id);
+      }
+    });
+
+    it('shows where a page is, its group included', () => {
+      page.show(mixerState());
+      assert.deepEqual(crumbs(), ['Cool Theme Kit', 'groupIcons', 'pageIcons']);
+
+      page.click(page.button('pageGeneral', page.one('nav')));
+      assert.deepEqual(crumbs(), ['Cool Theme Kit', 'pageGeneral']);
+    });
+
+    it('opens on the page the extension asks for, before or after the state', () => {
+      page.receive({ page: 'product', type: 'page' });
       assert.equal(page.app.childElementCount, 0);
       page.show(mixerState());
-      assert.equal(page.one('.tab.selected').textContent, 'tabProduct');
+      assert.equal(page.one('h1').textContent, 'pageProduct');
 
-      page.receive({ tab: 'colors', type: 'tab' });
-      assert.equal(page.one('.tab.selected').textContent, 'tabColors');
-      assert.deepEqual({ scroll: page.saved?.scroll, tab: page.saved?.tab }, { scroll: 0, tab: 'colors' });
+      page.receive({ page: 'accent', type: 'page' });
+      assert.equal(page.one('h1').textContent, 'pageAccent');
+      assert.deepEqual({ page: page.saved?.page, scroll: page.saved?.scroll }, { page: 'accent', scroll: 0 });
     });
 
-    it('comes back on its tab and where it was scrolled to when it is loaded again', () => {
+    it('comes back on its page and where it was scrolled to when it is loaded again', () => {
       page.close();
-      page = new MixerPage({ scroll: 240, tab: 'colors' });
+      page = new MixerPage({ page: 'colors', scroll: 240 });
       page.show(mixerState());
 
-      assert.equal(page.one('.tab.selected').textContent, 'tabColors');
+      assert.equal(page.one('h1').textContent, 'pageColors');
       assert.equal(page.scrolledTo, undefined);
       page.tick(16);
       assert.equal(page.scrolledTo, 240);
     });
 
-    it('keeps the scroll position, and starts a tab from its top', () => {
+    it('takes the tab a page of the earlier version kept, and the overview for a page it does not have', () => {
+      page.close();
+      page = new MixerPage({ tab: 'product' });
+      page.show(mixerState());
+      assert.equal(page.one('h1').textContent, 'pageProduct');
+
+      page.close();
+      page = new MixerPage({ page: 'nowhere' });
+      page.show(mixerState());
+      assert.equal(page.one('h1').textContent, 'pageOverview');
+    });
+
+    it('keeps the scroll position, and starts a page from its top', () => {
       page.show(mixerState());
       Object.defineProperty(page.window, 'scrollY', { configurable: true, value: 120.4 });
       page.window.dispatchEvent(new page.window.Event('scroll'));
@@ -198,35 +240,224 @@ describe('the page of the theme mixer', () => {
       page.tick(16);
       assert.equal(page.saved?.scroll, 120);
 
-      page.click(page.button('tabProduct'));
+      page.click(page.button('pageProduct', page.one('nav')));
       assert.equal(page.saved?.scroll, 0);
+      assert.equal(page.scrolledTo, 0);
     });
 
-    it('warns on each tab whose theme is not the selected one', () => {
+    it('offers a list of the pages for a narrow window', () => {
+      page.show(mixerState());
+      const select = page.one<HTMLSelectElement>('select.page-select');
+      assert.deepEqual(
+        page.all<HTMLOptionElement>('option', select).map((option) => option.textContent),
+        ['pageOverview', 'pageGeneral', 'groupColors › pageAccent', 'groupColors › pageColors', 'groupIcons › pageIcons', 'groupIcons › pageProduct'],
+      );
+      assert.equal(select.value, 'icons');
+
+      page.choose(select, 'general');
+      assert.equal(page.one('h1').textContent, 'pageGeneral');
+      assert.equal(page.one<HTMLSelectElement>('select.page-select').value, 'general');
+    });
+
+    it('warns on each page whose theme is not the selected one', () => {
       const state = { ...mixerState(), active: false, colorActive: false, productActive: false };
       page.show(state);
       assert.equal(page.one('.warning').textContent, 'inactive');
-      page.click(page.button('tabColors'));
-      assert.equal(page.one('.warning').textContent, 'colorInactive');
-      page.click(page.button('tabProduct'));
-      assert.equal(page.one('.warning').textContent, 'productInactive');
+      for (const [label, warning] of [['pageAccent', 'colorInactive'], ['pageColors', 'colorInactive'], ['pageProduct', 'productInactive']]) {
+        page.click(page.button(label, page.one('nav')));
+        assert.equal(page.one('.warning').textContent, warning);
+      }
 
       page.show(mixerState());
       assert.equal(page.all('.warning').length, 0);
     });
 
-    it('offers to reload the window on the tab whose theme was rewritten', () => {
+    it('offers to reload the window on the pages whose theme was rewritten', () => {
       const state = mixerState();
       state.reload = { colors: true, product: false };
       page.show(state);
       assert.equal(page.all('.reload').length, 0);
 
-      page.click(page.button('tabProduct'));
+      page.click(page.button('pageProduct', page.one('nav')));
       assert.equal(page.all('.reload').length, 0);
 
-      page.click(page.button('tabColors'));
+      page.click(page.button('pageAccent', page.one('nav')));
+      assert.equal(page.all('.reload').length, 1);
+      page.click(page.button('pageColors', page.one('nav')));
       page.click(page.button('reloadWindow', page.one('.reload')));
       assert.deepEqual(page.messages.at(-1), { type: 'reload' });
+    });
+
+    describe('searched', () => {
+      it('finds the pages by their title, group, keywords and the titles of their sections, in any case', () => {
+        page.show(mixerState());
+
+        page.type(search(), 'BYNAME');
+        assert.deepEqual(navigation(), ['groupIcons', 'pageIcons', 'pageProduct']);
+
+        page.type(search(), 'groupcolors preview');
+        assert.deepEqual(navigation(), ['groupColors', 'pageColors']);
+
+        page.type(search(), 'keywordsgeneral');
+        assert.deepEqual(navigation(), ['pageGeneral']);
+
+        page.type(search(), '');
+        assert.equal(navigation().length, 8);
+      });
+
+      it('finds a Korean word typed in any composition', () => {
+        const state = mixerState();
+        state.strings = { keywordsAccent: '포커스 버튼', pageAccent: '강조색' };
+        page.show(state);
+
+        page.type(search(), '강조'.normalize('NFD'));
+        assert.deepEqual(navigation(), ['groupColors', '강조색']);
+        page.type(search(), '버튼');
+        assert.deepEqual(navigation(), ['groupColors', '강조색']);
+      });
+
+      it('says so when no page matches', () => {
+        page.show(mixerState());
+        page.type(search(), 'nothing here');
+
+        assert.deepEqual(navigation(), ['noResults']);
+        // the page shown stays
+        assert.equal(page.one('h1').textContent, 'pageIcons');
+      });
+
+      it('goes to the first page found with Enter, and clears the search with Escape', () => {
+        page.show(mixerState());
+        page.type(search(), 'preview');
+        page.key(search(), 'Enter');
+        assert.equal(page.one('h1').textContent, 'pageColors');
+
+        page.key(search(), 'Escape');
+        assert.equal(search().value, '');
+        assert.equal(navigation().length, 8);
+      });
+
+      it('keeps the field, its text and its focus when the page is drawn again', () => {
+        page.show(mixerState());
+        const field = search();
+        field.focus();
+        page.type(field, 'accent');
+
+        page.show(mixerState());
+        assert.equal(search(), field);
+        assert.equal(page.document.activeElement, field);
+        assert.equal(field.value, 'accent');
+        assert.deepEqual(navigation(), ['groupColors', 'pageAccent']);
+      });
+    });
+  });
+
+  describe('the overview', () => {
+    const cards = () =>
+      page.all('.card').map((card) => ({
+        actions: page.all('button', card).map((item) => item.textContent),
+        status: page.one('.status', card).textContent,
+        title: page.one('h3', card).textContent,
+      }));
+    const card = (title: string) => page.all('.card').find((item) => page.one('h3', item).textContent === title) as HTMLElement;
+    const overview = (change: (state: MixerState) => void = () => undefined) => {
+      const state = mixerState();
+      change(state);
+      page.receive({ page: 'overview', type: 'page' });
+      page.show(state);
+    };
+
+    it('shows each part of the kit in use, and the page to customize it', () => {
+      overview();
+      assert.deepEqual(cards(), [
+        { actions: ['open'], status: 'inUse', title: 'cardIcons' },
+        { actions: ['open'], status: 'inUse', title: 'cardColors' },
+        { actions: ['open'], status: 'inUse', title: 'cardProduct' },
+        { actions: ['useFonts'], status: 'notInUse', title: 'cardFonts' },
+      ]);
+
+      page.click(page.button('open', card('cardColors')));
+      assert.equal(page.one('h1').textContent, 'pageAccent');
+    });
+
+    it('uses a part of the kit not in use with its button, and stops using the fonts', () => {
+      overview((state) => {
+        Object.assign(state, { active: false, colorActive: false, fontsActive: true, productActive: false });
+      });
+      assert.deepEqual(cards().map((item) => [item.status, item.actions]), [
+        ['notInUse', ['useTheme', 'open']],
+        ['notInUse', ['useDark', 'useLight', 'open']],
+        ['notInUse', ['useTheme', 'open']],
+        ['inUse', ['removeFonts']],
+      ]);
+
+      page.click(page.button('useTheme', card('cardIcons')));
+      page.click(page.button('useLight', card('cardColors')));
+      page.click(page.button('useTheme', card('cardProduct')));
+      page.click(page.button('removeFonts', card('cardFonts')));
+      assert.deepEqual(page.messages.slice(1), [
+        { argument: 'icons', command: 'useTheme', type: 'run' },
+        { argument: 'light', command: 'useTheme', type: 'run' },
+        { argument: 'product', command: 'useTheme', type: 'run' },
+        { command: 'removeJetBrainsFonts', type: 'run' },
+      ]);
+      // the commands write no setting of the kit: no theme to wait for
+      assert.equal(page.pending, false);
+    });
+
+    it('offers the theme combinations', () => {
+      overview();
+      page.click(page.button('presets'));
+      assert.deepEqual(page.messages.at(-1), { command: 'choosePreset', type: 'run' });
+    });
+  });
+
+  describe('the general page', () => {
+    const general = (change: (state: MixerState) => void = () => undefined) => {
+      const state = mixerState();
+      change(state);
+      page.receive({ page: 'general', type: 'page' });
+      page.show(state);
+    };
+    const boxes = () => page.all<HTMLInputElement>('.check input', page.section('notices'));
+
+    it('turns the notices on and off', () => {
+      general();
+      assert.deepEqual(page.all('.check', page.section('notices')).map((item) => item.textContent), ['noticeWelcome', 'noticeUpdate', 'noticeReload', 'noticeFont']);
+      assert.deepEqual(boxes().map((box) => box.checked), [true, false, true, true]);
+
+      page.setChecked(boxes()[1], true);
+      page.setChecked(boxes()[3], false);
+      assert.deepEqual(page.sent('notice'), [
+        { key: 'showUpdateMessage', on: true, type: 'notice' },
+        { key: 'showFontMessage', on: false, type: 'notice' },
+      ]);
+      assert.equal(page.pending, true);
+    });
+
+    it('undoes the last theme combination only when there is one', () => {
+      general();
+      assert.equal(page.button('undoPreset').disabled, true);
+
+      general((state) => {
+        state.undo = true;
+      });
+      page.click(page.button('undoPreset'));
+      page.click(page.button('presets'));
+      assert.deepEqual(page.sent('run'), [
+        { command: 'undoPreset', type: 'run' },
+        { command: 'choosePreset', type: 'run' },
+      ]);
+    });
+
+    it('copies the diagnostics and restores the defaults', () => {
+      general();
+      page.click(page.button('copyDiagnostics'));
+      page.click(page.button('restoreDefaults'));
+
+      assert.deepEqual(page.sent('run'), [
+        { command: 'copyDiagnostics', type: 'run' },
+        { command: 'restoreDefaultConfig', type: 'run' },
+      ]);
     });
   });
 
@@ -648,22 +879,23 @@ describe('the page of the theme mixer', () => {
     });
   });
 
-  describe('the colors tab', () => {
-    const colors = (change: (state: MixerState) => void = () => undefined) => {
+  describe('the pages of the colors', () => {
+    const colors = (change: (state: MixerState) => void = () => undefined, on = 'colors') => {
       const state = mixerState();
       change(state);
-      page.receive({ tab: 'colors', type: 'tab' });
+      page.receive({ page: on, type: 'page' });
       page.show(state);
     };
     const colorLayer = (theme: string, ui: string, syntax: string, more: Record<string, unknown> = {}) =>
       ({ installed: true, kind: 'dark', label: theme, syntax, theme, ui, ...more });
 
     describe('the accent color', () => {
+      const accent = (change: (state: MixerState) => void = () => undefined) => colors(change, 'accent');
       const hex = () => page.one<HTMLInputElement>('input.accent-hex');
       const picker = () => page.one<HTMLInputElement>('input.accent-picker');
 
       it('shows the Islands blue when no accent is set, without a way back to it', () => {
-        colors();
+        accent();
 
         assert.equal(hex().value, '#3574f0');
         assert.equal(picker().value, '#3574f0');
@@ -672,7 +904,7 @@ describe('the page of the theme mixer', () => {
       });
 
       it('takes any #rrggbb color typed, and marks anything else', () => {
-        colors();
+        accent();
 
         for (const color of ['#ff0000', '#57965c', '#000000', '#ABCDEF', ' #3574f0 ']) {
           page.type(hex(), color);
@@ -685,7 +917,7 @@ describe('the page of the theme mixer', () => {
       });
 
       it('previews the color typed after a moment, once, in lower case', () => {
-        colors();
+        accent();
 
         page.type(hex(), '#FF00');
         page.type(hex(), '#FF0000');
@@ -701,7 +933,7 @@ describe('the page of the theme mixer', () => {
       });
 
       it('previews the last color of the picker while it is dragged', () => {
-        colors();
+        accent();
 
         for (const color of ['#110000', '#220000', '#330000']) {
           page.type(picker(), color);
@@ -713,7 +945,7 @@ describe('the page of the theme mixer', () => {
       });
 
       it('keeps the color when the field is left or the picker closes, and no preview comes after it', () => {
-        colors();
+        accent();
 
         page.type(hex(), '#FF0000', true);
         assert.deepEqual(page.last('accentColor'), { accent: '#ff0000', type: 'accentColor' });
@@ -729,7 +961,7 @@ describe('the page of the theme mixer', () => {
       });
 
       it('keeps nothing of a color that is not #rrggbb', () => {
-        colors();
+        accent();
 
         page.type(hex(), '#ff00', true);
         page.type(hex(), 'red', true);
@@ -738,7 +970,7 @@ describe('the page of the theme mixer', () => {
       });
 
       it('takes the color of a swatch', () => {
-        colors();
+        accent();
 
         page.click(page.one('.swatch[title="Green #57965c"]'));
 
@@ -747,7 +979,7 @@ describe('the page of the theme mixer', () => {
       });
 
       it('clears the setting for the Islands blue, typed or with the button back to it', () => {
-        colors((state) => {
+        accent((state) => {
           state.colors.accent = '#ff0000';
         });
         assert.equal(hex().value, '#ff0000');
@@ -763,7 +995,7 @@ describe('the page of the theme mixer', () => {
       });
 
       it('sends the parts the accent also paints in the order of the choices', () => {
-        colors((state) => {
+        accent((state) => {
           state.colors.accentTargets = ['tabs'];
         });
         const boxes = () => page.all<HTMLInputElement>('.accent-target input');
@@ -907,11 +1139,11 @@ describe('the page of the theme mixer', () => {
     });
   });
 
-  describe('the product icons tab', () => {
+  describe('the page of the product icons', () => {
     const product = (change: (state: MixerState) => void = () => undefined) => {
       const state = mixerState();
       change(state);
-      page.receive({ tab: 'product', type: 'tab' });
+      page.receive({ page: 'product', type: 'page' });
       page.show(state);
     };
 

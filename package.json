@@ -304,6 +304,11 @@
         "title": "%command.changeMonochromeColor%"
       },
       {
+        "category": "Cool Theme Kit",
+        "command": "a-file-icon-vscode.openSettings",
+        "title": "%command.openSettings%"
+      },
+      {
         "command": "a-file-icon-vscode.openThemeMixer",
         "category": "Cool Theme Kit",
         "title": "%command.openThemeMixer%"

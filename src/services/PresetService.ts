@@ -20,11 +20,13 @@ import type { Memento, QuickPickItem } from 'vscode';
  * settings, and keeps the values they had in globalState for `undoPreset`.
  */
 
-const UNDO_KEY = 'presetUndo';
 /** Moving through the list shows the preset the user stops on */
 const PREVIEW_DELAY = 200;
 /** The settings a preview changes at once: VS Code applies a new color, file icon or product icon theme without a reload */
 const LIVE_SETTINGS = ['workbench.colorTheme', 'workbench.iconTheme', 'workbench.productIconTheme'];
+
+/** The key of the settings the last preset replaced, in the global state (the settings window reads it too) */
+const PRESET_UNDO_KEY = 'presetUndo';
 
 /** The user value of each setting, `null` for none */
 type Snapshot = Record<string, unknown>;
@@ -48,6 +50,8 @@ const writeSetting = async (id: string, value: unknown) => {
   const { key, section } = split(id);
   await workspace.getConfiguration(section).update(key, value ?? undefined, ConfigurationTarget.Global);
 };
+
+export { PRESET_UNDO_KEY };
 
 export const presetName = (preset: Preset) => i18next.t(`preset.${preset.id}.name`);
 
@@ -156,7 +160,7 @@ export class PresetService {
     }
 
     const previous = Object.fromEntries(Object.keys(preset.settings).map((id) => [id, before[id] ?? null]));
-    await this.memento?.update(UNDO_KEY, { preset: preset.id, previous } satisfies UndoState);
+    await this.memento?.update(PRESET_UNDO_KEY, { preset: preset.id, previous } satisfies UndoState);
     for (const [id, value] of Object.entries(preset.settings)) {
       if (id === 'a-file-icon-vscode.accentColor') continue;
       await writeSetting(id, value);
@@ -179,7 +183,7 @@ export class PresetService {
 
   /** Put back the settings the last preset replaced */
   async undo(): Promise<void> {
-    const state = this.memento?.get<UndoState>(UNDO_KEY);
+    const state = this.memento?.get<UndoState>(PRESET_UNDO_KEY);
     if (!state) {
       window.showInformationMessage(i18next.t('preset.nothingToUndo'));
       return;
@@ -190,7 +194,7 @@ export class PresetService {
     }
     if ('a-file-icon-vscode.accentColor' in state.previous) await this.accentPreview.accept(normalizeAccent(state.previous['a-file-icon-vscode.accentColor']));
     // eslint-disable-next-line unicorn/no-useless-undefined -- Memento.update takes the value, undefined removes the key
-    await this.memento?.update(UNDO_KEY, undefined);
+    await this.memento?.update(PRESET_UNDO_KEY, undefined);
     const name = PRESETS.find((preset) => preset.id === state.preset);
     window.showInformationMessage(i18next.t('preset.undone', { name: name ? presetName(name) : state.preset }));
   }

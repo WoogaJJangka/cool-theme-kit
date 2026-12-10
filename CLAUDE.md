@@ -155,8 +155,11 @@
     `#rrggbb` 만 받아 불투명도는 못 씀). PNG 는 건너뜀.
     `usesCurrentColor` 테마(VS Code Modern)는 VS Code 가 선택된 테마의 아이콘만 글자색으로 칠하므로, 복사할 때 `currentColor` 를
     어두운 테마 `#cccccc`, 밝은 변형 `#3b3b3b` 로 바꾼다(원본에 밝은 변형이 없어도 만든다).
-  - 섞기 화면(`openThemeMixer` 명령, `src/panels/ThemeMixerPanel.ts` + `media/themeMixer.{js,css}`, 빌드 없는 정적 파일):
-    두 설정을 고치고, 미리보기는 `helpers/themePreview.ts`(`LayerReader` 재사용)로 각 테마 json 과 생성된 우리 json 에서
+  - 섞기 화면 = **설정 창**의 섞기 페이지들(2026-12-10 시안 D, `openSettings` 명령, `src/panels/ThemeMixerPanel.ts` + `media/themeMixer.{js,css}`,
+    빌드 없는 정적 파일). 왼쪽 목록(개요·일반·색: 강조색·색 테마 섞기·아이콘: 파일·제품 아이콘 섞기, 좁으면 `select`) + 검색(제목·그룹·
+    `keywords*`·섹션 제목, NFC + 소문자) + 경로 줄. 페이지 id 는 `SETTINGS_PAGES`(섞기 페이지는 옛 탭 id `icons`·`colors`·`product` 그대로,
+    `openThemeMixer`·`openColorMixer` 가 그 페이지로 연다). 버튼이 부르는 명령은 패널의 `RUNNABLE` 에 있는 것만(인자도 정해진 것만),
+    기본값 복원은 모달로 묻는다. 섞기 페이지는 두 설정을 고치고, 미리보기는 `helpers/themePreview.ts`(`LayerReader` 재사용)로 각 테마 json 과 생성된 우리 json 에서
     이름별 아이콘을 찾는다. 설정 쓰기 → 테마 재생성 → `extension.ts` 의 `regenerateTheme` 가 `ThemeMixerPanel.refresh()`.
     화면 문구는 `en.json` 의 `themeMixer.*`(다른 언어는 영어로 대체됨).
     층 목록은 **리소스 팩처럼**(2026-11-29 사용자 요청, `packList`): 우리 테마가 지울 수 없는 줄로 늘 있고, 그 위 = override, 아래 = fill,
@@ -166,7 +169,7 @@
     `test/unit/themeMixerPage.test.ts` 가 스크립트를 jsdom 에서 그대로 돌려(`test/mocks/mixerPage.ts`: 클릭·입력·끌기, 타이머는 `tick`) 보내는 메시지를 보고,
     `themeMixerPanel.test.ts` 가 그 페이지를 실제 `ThemeMixerPanel`(`test/mocks/vscode.ts` 의 `TestWebviewPanel`)에 이어 페이지가 찾는 문구·상태가 패널에 있고
     메시지가 설정에 쓰이는지 본다. jsdom 에는 배치·`DragEvent`·실제 CSS 가 없다: 보이는 모양은 여기서 확인되지 않는다. Sonar 커버리지에 `media/` 가 들어간다.
-    색·제품 아이콘 탭은 그 테마가 이 창에서 다시 쓰였으면 "창 다시 로드" 막대를 보인다(`reloadNotice.isReloadWaiting`: 알림은 얼마 뒤 알림 센터로 숨는다).
+    색·제품 아이콘 페이지는 그 테마가 이 창에서 다시 쓰였으면 "창 다시 로드" 막대를 보인다(`reloadNotice.isReloadWaiting`: 알림은 얼마 뒤 알림 센터로 숨는다).
   - 다른 테마(아이콘·색·제품 아이콘)의 json 이 가리키는 파일(SVG·글꼴·`include`·`tokenColors`)은 `helpers/themePaths.resolveThemePath`
     로만 푼다: 그 테마를 기여한 확장 폴더(`extensionPath`, 설치된 테마 목록이 가짐) 밖이면 없는 파일처럼 건너뛴다(`docs/MAINTENANCE.md` 1장 규칙 2).
   - 쓰는 테마들의 지문(`layerThemes`, 확장 버전 + json 수정 시각)을 테마 json 에 저장해 바뀌면 다시 만든다
@@ -242,8 +245,8 @@
   `regenerateTheme` 마다 `ColorThemeGenerator.createJsonThemes(mix)` 가 **내용이 바뀐 테마만** 쓰고, 선택된 테마가 바뀌면
   알림 하나(`showReloadMessage`)로 창 다시 로드를 권한다. 테마 id 는 `workbench.colorTheme` 값 = 기여한 `id` ?? label
   (VS Code 1.147 기본 테마 id 는 "Dark Modern" 처럼 "Default" 없이). JSONC 는 `jsonc-parser` 대신 자체 `stripJsonComments`
-  (jsonc-parser 의 UMD 빌드는 esbuild 번들에서 깨짐). 섞기 화면은 아이콘/색 탭(`openColorMixer` 명령은 색 탭으로 연다),
-  색 탭 상태는 `panels/colorMixerState.ts`. 격리 확인에서 탭 전환은 클릭 대신 이 명령으로.
+  (jsonc-parser 의 UMD 빌드는 esbuild 번들에서 깨짐). 섞기 화면의 색 페이지(`openColorMixer` 명령이 연다, 강조색은
+  따로 `accent` 페이지) 상태는 `panels/colorMixerState.ts`. 격리 확인에서 페이지 전환은 클릭 대신 `openSettings` 에 페이지 id 인자로.
 - 강조색(`src/themes/accent.ts`): `ACCENT_PRESETS` = `{ id, color, source }`(이름은 locales `accent.preset.<id>`, `package.json` `examples` 와 같은
   순서, 테스트가 지킴). `accentTargets`(`controls`·`tabs`·`folders`)의 색 키는 `ACCENT_TARGET_KEYS`(두 기본 테마에 있어야 함), 강조색이 없으면
   Islands 파랑으로 칠한다. `folders` 는 아이콘 설정 경로: `ConfigService.getIconSettings()` 의 `folderColor` 가 `effectiveFolderColor`
@@ -264,7 +267,7 @@
   New UI 이름 대응은 `platform/icons/src/PlatformIconMappings.json` 이 참고가 된다(예: 브랜치 = `general/vcs`).
   섞기: `productIconThemeLayers`(fill/override/off)·`productIconByName`(id glob), 우선순위는 색·아이콘과 같다. 다른 테마 글꼴은
   `dist/layers/product/<테마>/` 로 복사하고 글리프마다 `fontId`(Islands 글꼴이 첫 번째라 fontId 없는 정의는 Islands). Cool Material Icons 도
-  층으로 고를 수 있다(새 id `cool-material-product-icons`). 화살표 스타일(`arrowTheme`)은 Material 테마에만 적용. 섞기 화면 제품 아이콘 탭(`openThemeMixer` 에 'product' 인자).
+  층으로 고를 수 있다(새 id `cool-material-product-icons`). 화살표 스타일(`arrowTheme`)은 Material 테마에만 적용. 섞기 화면 제품 아이콘 페이지(`openThemeMixer` 에 'product' 인자).
   액티비티 바는 `explorer-view-icon` 처럼 **기본값이 있는 id**(`registerIcon(id, Codicon.files)`)로 그려진다: VS Code 는 테마에 그 id 가 없으면
   기본값의 아이콘을 쓰므로, 섞기도 `ICON_DEFAULTS`(`productIconLayers.ts`, VS Code 의 `registerIcon` 에서 읽음)로 같게 찾는다. 이게 없던 때는
   Islands 에 있는 view id 가 그대로 남아 override 층을 골라도 액티비티 바만 Islands 였다(2026-11-29). 미리보기도 이 id 들로 보인다.
@@ -372,7 +375,7 @@
   테마를 바꾸는 설정을 추가하면 `THEME_SETTING_KEYS` 와 README "VS Code profiles" 목록도 고친다(`profileConflict.test.ts`, 지금 22개).
   격리 VS Code 로 프로필 확인: `Code.exe … --profile B <폴더>` 로 한 번 열어 프로필을 만든 뒤 `code.cmd … --profile B --install-extension <vsix>`.
 - 설치된 색·제품 아이콘 테마 목록은 `extensions.onDidChange` 때만 다시 읽고(`forgetInstalled*Themes`), 섞을 테마가 없으면 읽지 않는다.
-  섞기 화면은 `retainContextWhenHidden: false`: 숨기면 VS Code 가 페이지를 버리고 다시 열 때 `ready` 로 상태를 받는다. 탭·스크롤은
+  섞기 화면은 `retainContextWhenHidden: false`: 숨기면 VS Code 가 페이지를 버리고 다시 열 때 `ready` 로 상태를 받는다. 페이지·스크롤은
   `media/themeMixer.js` 의 `setState`, 요청된 탭은 `ThemeMixerPanel.tabPending`. 숨겨진 패널은 `refresh()` 에서 상태를 만들지 않는다.
 - 메모리·시간 측정: `COOL_THEME_KIT_MEMORY=1` 로 VS Code 를 띄우면 출력 채널에 `MEMORY` 줄이 남는다(활성화 끝·재생성 끝, GC 뒤 `heapUsed`·`rss`).
   격리 프로필의 `logs/*/window1/exthost/output_logging_*/1-Cool Theme Kit.log`. 재생성 시간에는 이 GC 가 들어간다(웜 스타트 기준 베이스라인 ≈ 50 ms).

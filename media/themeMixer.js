@@ -1,5 +1,5 @@
 // @ts-check
-// Page of the theme mixer (src/panels/ThemeMixerPanel.ts). The extension sends the whole state; every change is sent
+// Page of the settings window (src/panels/ThemeMixerPanel.ts). The extension sends the whole state; every change is sent
 // back as the new value of a setting, and the extension answers with the new state once the theme is regenerated.
 (function () {
   // eslint-disable-next-line no-undef
@@ -39,7 +39,7 @@
   let pendingTimer = 0;
 
   const send = (/** @type {any} */ message) => {
-    if (['accentColor', 'accentTargets', 'byName', 'colorByKey', 'colorLayers', 'layers', 'productByName', 'productLayers'].includes(message.type)) {
+    if (['accentColor', 'accentTargets', 'byName', 'colorByKey', 'colorLayers', 'layers', 'notice', 'productByName', 'productLayers'].includes(message.type)) {
       document.body.classList.add('pending');
       clearTimeout(pendingTimer);
       pendingTimer = setTimeout(() => document.body.classList.remove('pending'), 30_000);
@@ -359,7 +359,7 @@
     ]);
   };
 
-  // ---------------------------------------------------------------- Colors tab
+  // ---------------------------------------------------------------- Accent and colors pages
 
   const APPLY_TO = ['', 'dark', 'light', 'both'];
   const APPLY_LABELS = { '': 'applyAuto', both: 'applyBoth', dark: 'applyDark', light: 'applyLight' };
@@ -597,7 +597,7 @@
     ]);
   };
 
-  // ---------------------------------------------------------------- Product icons tab
+  // ---------------------------------------------------------------- Product icons page
 
 
   const productLabel = (/** @type {string} */ id) => {
@@ -705,15 +705,104 @@
     ]);
   };
 
-  // ---------------------------------------------------------------- Page
+  // ---------------------------------------------------------------- Overview and general pages
 
-  // The page is dropped by VS Code when its tab is hidden and loaded again when shown: the tab and the scroll position
-  // are kept in the state of the page, the rest comes from the extension (`ready`)
-  /** @type {'colors' | 'icons' | 'product'} */
-  let tab = (vscode.getState() && vscode.getState().tab) || 'icons';
-  let scroll = (vscode.getState() && vscode.getState().scroll) || 0;
+  /**
+   * Run a command of the extension: the panel runs only the ones it knows, with the arguments they take
+   * @param {string} command
+   * @param {string} [argument]
+   */
+  const run = (command, argument) =>
+    vscode.postMessage(argument === undefined ? { command, type: 'run' } : { argument, command, type: 'run' });
+
+  /**
+   * One part of the kit: whether it is in use, the buttons to use it, and the page to customize it
+   * @param {string} title
+   * @param {boolean} used
+   * @param {Node[]} actions
+   * @param {{ hint?: string, page?: string }} [more]
+   */
+  const kitCard = (title, used, actions, { hint, page } = {}) =>
+    h('div', { className: used ? 'card used' : 'card' }, [
+      h('h3', { text: title }),
+      h('span', { className: used ? 'status on' : 'status', text: t(used ? 'inUse' : 'notInUse') }),
+      hint ? h('p', { className: 'hint', text: hint }) : undefined,
+      h('div', { className: 'card-actions' }, [...actions, page ? button(t('open'), () => go(page), { className: 'link' }) : undefined]),
+    ]);
+
+  const kitSection = () =>
+    h('section', {}, [
+      h('h2', { text: t('kit') }),
+      h('p', { className: 'hint', text: t('kitHint') }),
+      h('div', { className: 'cards' }, [
+        kitCard(t('cardIcons'), state.active, state.active ? [] : [button(t('useTheme'), () => run('useTheme', 'icons'))], { page: 'icons' }),
+        kitCard(
+          t('cardColors'),
+          state.colorActive,
+          state.colorActive ? [] : [button(t('useDark'), () => run('useTheme', 'dark')), button(t('useLight'), () => run('useTheme', 'light'))],
+          { page: 'accent' },
+        ),
+        kitCard(t('cardProduct'), state.productActive, state.productActive ? [] : [button(t('useTheme'), () => run('useTheme', 'product'))], { page: 'product' }),
+        kitCard(
+          t('cardFonts'),
+          state.fontsActive,
+          [state.fontsActive ? button(t('removeFonts'), () => run('removeJetBrainsFonts')) : button(t('useFonts'), () => run('useJetBrainsFonts'))],
+          { hint: t('fontsHint') },
+        ),
+      ]),
+    ]);
+
+  /** The built-in combinations of themes: the command `choosePreset`, with its own preview */
+  const presetBar = () =>
+    h('div', { className: 'presets' }, [
+      button(t('presets'), () => run('choosePreset')),
+      h('span', { className: 'hint', text: t('presetsHint') }),
+    ]);
+
+  const noticesSection = () =>
+    h('section', {}, [
+      h('h2', { text: t('notices') }),
+      h('div', { className: 'checks' }, [
+        ['showWelcomeMessage', 'noticeWelcome'],
+        ['showUpdateMessage', 'noticeUpdate'],
+        ['showReloadMessage', 'noticeReload'],
+        ['showFontMessage', 'noticeFont'],
+      ].map(([key, text]) =>
+        h('label', { className: 'check' }, [
+          h('input', { checked: Boolean(state.notices && state.notices[key]), onChange: (/** @type {Event} */ event) => send({ key, on: /** @type {HTMLInputElement} */ (event.target).checked, type: 'notice' }), type: 'checkbox' }),
+          t(text),
+        ]),
+      )),
+    ]);
+
+  const presetsSection = () =>
+    h('section', {}, [
+      h('h2', { text: t('presetsTitle') }),
+      h('div', { className: 'presets' }, [
+        button(t('presets'), () => run('choosePreset')),
+        button(t('undoPreset'), () => run('undoPreset'), { disabled: !state.undo }),
+      ]),
+      h('p', { className: 'hint', text: t('presetsHint') }),
+    ]);
+
+  const maintenanceSection = () =>
+    h('section', {}, [
+      h('h2', { text: t('maintenance') }),
+      h('div', { className: 'row' }, [button(t('copyDiagnostics'), () => run('copyDiagnostics')), h('span', { className: 'hint', text: t('copyDiagnosticsHint') })]),
+      h('div', { className: 'row' }, [button(t('restoreDefaults'), () => run('restoreDefaultConfig')), h('span', { className: 'hint', text: t('restoreDefaultsHint') })]),
+    ]);
+
+  // ---------------------------------------------------------------- Pages and navigation
+
+  // The page is dropped by VS Code when its tab is hidden and loaded again when shown: the page shown and the scroll
+  // position are kept in the state of the page, the rest comes from the extension (`ready`). A state saved by a version
+  // with tabs has `tab`: the mixers kept their ids.
+  const saved = vscode.getState() || {};
+  /** @type {string} */
+  let page = saved.page || saved.tab || 'overview';
+  let scroll = saved.scroll || 0;
   let restoreScroll = scroll > 0;
-  const saveState = () => vscode.setState({ places, scroll, tab });
+  const saveState = () => vscode.setState({ page, places, scroll });
 
   let scrollFrame = 0;
   window.addEventListener('scroll', () => {
@@ -725,67 +814,164 @@
     });
   });
 
-  const tabs = () =>
-    h('div', { className: 'tabs', role: 'tablist' }, [
-      ['icons', 'tabIcons'],
-      ['colors', 'tabColors'],
-      ['product', 'tabProduct'],
-    ].map(([id, key]) =>
-      h('button', {
-        'aria-selected': String(tab === id),
-        className: tab === id ? 'tab selected' : 'tab',
-        onClick: () => { tab = /** @type {any} */ (id); scroll = 0; saveState(); render(); },
-        role: 'tab',
-        text: t(key),
-        type: 'button',
-      }),
-    ));
-
   /** A theme VS Code reads only on a reload was rewritten: the notice of the extension may have gone to the notification center */
   const reloadBar = (/** @type {'colors' | 'product'} */ kind) =>
     state.reload && state.reload[kind]
       ? h('div', { className: 'reload' }, [h('span', { text: t('reloadNeeded') }), button(t('reloadWindow'), () => vscode.postMessage({ type: 'reload' }))])
       : undefined;
 
-  /** The built-in combinations of themes: the command `choosePreset`, with its own preview */
-  const presetBar = () =>
-    h('div', { className: 'presets' }, [
-      button(t('presets'), () => vscode.postMessage({ type: 'choosePreset' })),
-      h('span', { className: 'hint', text: t('presetsHint') }),
-    ]);
+  const warning = (/** @type {boolean} */ active, /** @type {string} */ key) => (active ? undefined : h('p', { className: 'warning', text: t(key) }));
+
+  /**
+   * The pages, in the order of the navigation: their group, the words a search finds them by (their title, keywords
+   * and the titles of their sections), and their content
+   * @returns {Array<{ id: string, group?: string, label: string, words: string[], content: () => Array<Node | undefined> }>}
+   */
+  const pages = () => [
+    {
+      content: () => [kitSection(), h('section', {}, [h('h2', { text: t('presetsTitle') }), presetBar()])],
+      id: 'overview',
+      label: t('pageOverview'),
+      words: [t('keywordsOverview'), t('kit'), t('presetsTitle')],
+    },
+    {
+      content: () => [noticesSection(), presetsSection(), maintenanceSection()],
+      id: 'general',
+      label: t('pageGeneral'),
+      words: [t('keywordsGeneral'), t('notices'), t('presetsTitle'), t('maintenance')],
+    },
+    {
+      content: () => [warning(state.colorActive, 'colorInactive'), reloadBar('colors'), accentSection()],
+      group: t('groupColors'),
+      id: 'accent',
+      label: t('pageAccent'),
+      words: [t('keywordsAccent'), t('accent'), t('accentTargets')],
+    },
+    {
+      content: () => [warning(state.colorActive, 'colorInactive'), reloadBar('colors'), colorLayersSection(), colorByKeySection(), colorPreviewSection()],
+      group: t('groupColors'),
+      id: 'colors',
+      label: t('pageColors'),
+      words: [t('keywordsColors'), t('colorLayers'), t('colorByKey'), t('colorPreview')],
+    },
+    {
+      content: () => [warning(state.active, 'inactive'), layersSection(), byNameSection(), previewSection()],
+      group: t('groupIcons'),
+      id: 'icons',
+      label: t('pageIcons'),
+      words: [t('keywordsIcons'), t('layers'), t('byName'), t('samples')],
+    },
+    {
+      content: () => [warning(state.productActive, 'productInactive'), reloadBar('product'), productLayersSection(), productByNameSection(), productPreviewSection()],
+      group: t('groupIcons'),
+      id: 'product',
+      label: t('pageProduct'),
+      words: [t('keywordsProduct'), t('productLayers'), t('productByName')],
+    },
+  ];
+  const PAGE_IDS = ['overview', 'general', 'accent', 'colors', 'icons', 'product'];
+  if (!PAGE_IDS.includes(page)) page = 'overview';
+
+  // The same text in any case and composition: a Korean word typed on a Mac (NFD) finds the one of the strings (NFC)
+  const fold = (/** @type {string} */ text) => text.normalize('NFC').toLowerCase();
+  let query = '';
+  /** Whether a page has every word of the search, in its title, its group or its words */
+  const matches = (/** @type {{ group?: string, label: string, words: string[] }} */ item) => {
+    const text = fold([item.label, item.group || '', ...item.words].join(' '));
+    return fold(query).split(/\s+/).filter(Boolean).every((word) => text.includes(word));
+  };
+
+  /** Show another page, from its top */
+  const go = (/** @type {string} */ id) => {
+    if (!PAGE_IDS.includes(id)) return;
+    if (id !== page) {
+      page = id;
+      scroll = 0;
+      window.scrollTo(0, 0);
+    }
+    saveState();
+    render();
+  };
+
+  // The field of the search is made once: the page is drawn again on each state, and the field keeps its focus and text
+  const search = h('input', {
+    className: 'search',
+    onInput: (/** @type {Event} */ event) => {
+      query = /** @type {HTMLInputElement} */ (event.target).value;
+      render();
+    },
+    onKeydown: (/** @type {KeyboardEvent} */ event) => {
+      if (event.key === 'Enter') {
+        const first = pages().find(matches);
+        if (first) go(first.id);
+      } else if (event.key === 'Escape' && query) {
+        event.preventDefault();
+        /** @type {HTMLInputElement} */ (event.target).value = '';
+        query = '';
+        render();
+      }
+    },
+    spellcheck: false,
+    type: 'search',
+  });
+  const navList = h('div', { className: 'nav-list' });
+  const pageSelect = /** @type {HTMLSelectElement} */ (h('select', {
+    className: 'page-select',
+    onChange: (/** @type {Event} */ event) => go(/** @type {HTMLSelectElement} */ (event.target).value),
+  }));
+  const side = h('nav', { className: 'side' }, [search, navList]);
+  const content = h('div', { className: 'content' });
+  const layout = h('div', { className: 'layout' }, [side, h('div', { className: 'main' }, [pageSelect, content])]);
+
+  /** The navigation: the pages a search finds, under their group */
+  const renderNav = (/** @type {ReturnType<typeof pages>} */ list) => {
+    search.setAttribute('placeholder', t('search'));
+    search.setAttribute('aria-label', t('search'));
+    side.setAttribute('aria-label', t('navigation'));
+    pageSelect.setAttribute('aria-label', t('navigation'));
+
+    const found = list.filter(matches);
+    /** @type {Node[]} */
+    const items = [];
+    let group;
+    for (const item of found) {
+      if (item.group && item.group !== group) items.push(h('div', { className: 'nav-group', text: item.group }));
+      group = item.group;
+      items.push(
+        h('button', {
+          'aria-current': item.id === page ? 'page' : undefined,
+          className: ['nav-item', item.group ? 'nested' : '', item.id === page ? 'selected' : ''].filter(Boolean).join(' '),
+          onClick: () => go(item.id),
+          text: item.label,
+          type: 'button',
+        }),
+      );
+    }
+    if (found.length === 0) items.push(h('p', { className: 'empty', text: t('noResults') }));
+    navList.replaceChildren(...items);
+
+    // a narrow window has no room for the navigation: a list of the pages takes its place
+    pageSelect.replaceChildren(
+      ...list.map((item) => h('option', { selected: item.id === page, text: item.group ? `${item.group} › ${item.label}` : item.label, value: item.id })),
+    );
+  };
 
   const render = () => {
     const open = app.querySelector('details')?.open;
-    const title = h('h1', {}, [t('title'), h('span', { className: 'applying', text: t('applying') })]);
-    const pages = {
-      colors: () => [
-        state.colorActive ? undefined : h('p', { className: 'warning', text: t('colorInactive') }),
-        reloadBar('colors'),
-        accentSection(),
-        colorLayersSection(),
-        colorByKeySection(),
-        colorPreviewSection(),
-      ],
-      product: () => [
-        state.productActive ? undefined : h('p', { className: 'warning', text: t('productInactive') }),
-        reloadBar('product'),
-        productLayersSection(),
-        productByNameSection(),
-        productPreviewSection(),
-      ],
-    };
-    const children = tab === 'colors' || tab === 'product'
-      ? [title, presetBar(), tabs(), ...pages[tab]()]
-      : [
-        title,
-        presetBar(),
-        tabs(),
-        state.active ? undefined : h('p', { className: 'warning', text: t('inactive') }),
-        layersSection(),
-        byNameSection(),
-        previewSection(),
-      ];
-    app.replaceChildren(...children.filter((child) => child !== undefined));
+    const list = pages();
+    const current = list.find((item) => item.id === page) || list[0];
+    renderNav(list);
+
+    const crumbs = h('div', { className: 'crumbs' }, [
+      h('span', { text: 'Cool Theme Kit' }),
+      ...(current.group ? [h('span', { className: 'separator', text: '›' }), h('span', { text: current.group })] : []),
+      h('span', { className: 'separator', text: '›' }),
+      h('span', { text: current.label }),
+      h('span', { className: 'applying', text: t('applying') }),
+    ]);
+    const children = [crumbs, h('h1', { text: current.label }), ...current.content()];
+    content.replaceChildren(...children.filter((child) => child !== undefined));
+    if (layout.parentElement !== app) app.replaceChildren(layout);
     const details = app.querySelector('details');
     if (details && open) details.open = true;
   };
@@ -801,10 +987,10 @@
     // VS Code hands the messages of the extension to this page from the page's own origin (its webview host frame)
     if (event.origin !== window.origin) return;
     const message = event.data;
-    if (message?.type === 'tab' && ['colors', 'icons', 'product'].includes(message.tab)) {
-      // the tab the panel was opened on; a page loaded again keeps the one it had unless the panel is told otherwise
-      if (tab !== message.tab) scroll = 0;
-      tab = message.tab;
+    if (message?.type === 'page' && PAGE_IDS.includes(message.page)) {
+      // the page the window was opened on; a page loaded again keeps the one it had unless the panel is told otherwise
+      if (page !== message.page) scroll = 0;
+      page = message.page;
       saveState();
       if (state) render();
       return;

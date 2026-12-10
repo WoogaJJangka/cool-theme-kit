@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import i18next from 'i18next';
 import { EXTENSION_KEY, ICON_THEME_ID, JSON_FILE_NAME } from 'src/helpers/constants';
+import { isJetBrainsFont, JETBRAINS_FONT_SETTINGS } from 'src/helpers/fonts';
 import { normalizeByName, normalizeLayers, parseNameKey, pinnedTheme, serializeLayers } from 'src/helpers/themeLayers';
 import { ThemePreview } from 'src/helpers/themePreview';
 import { getExtensionPath, getLanguageLookup, isOwnIconTheme, listIconThemes } from 'src/helpers/vscodeUtils';
@@ -15,6 +16,7 @@ import { colorThemeService, listColorThemes } from 'src/services/ColorThemeServi
 import { configService } from 'src/services/ConfigService';
 import { listProductThemes, productIconService } from 'src/services/ProductIconService';
 import { logger } from 'src/services/LoggingService';
+import { PRESET_UNDO_KEY } from 'src/services/PresetService';
 import { isReloadWaiting, reloadWindow } from 'src/services/reloadNotice';
 import { normalizeAccent, normalizeAccentTargets } from 'src/themes/accent';
 import { normalizeColorLayers, parseColorKey, serializeColorLayers } from 'src/themes/colorLayers';
@@ -25,7 +27,7 @@ import { ColorThemeKind, commands, ConfigurationTarget, FileType, Uri, ViewColum
 import type { LayerMode } from 'src/@types/config';
 import type { PreviewFont, PreviewIcon } from 'src/helpers/themePreview';
 import type { InstalledIconTheme } from 'src/helpers/vscodeUtils';
-import type { Disposable, ExtensionContext, Webview, WebviewPanel } from 'vscode';
+import type { Disposable, ExtensionContext, MessageItem, Webview, WebviewPanel } from 'vscode';
 
 const VIEW_TYPE = `${EXTENSION_KEY}.themeMixer`;
 /** The name of this file icon theme in the pickers */
@@ -59,7 +61,23 @@ const DEFAULT_SAMPLES = [
   'node_modules/',
 ];
 
-type MixerTab = 'colors' | 'icons' | 'product';
+/** The commands the page runs with its buttons, with the arguments each one takes */
+const RUNNABLE = new Map<string, ReadonlySet<unknown> | undefined>([
+  ['choosePreset', undefined],
+  ['copyDiagnostics', undefined],
+  ['removeJetBrainsFonts', undefined],
+  ['restoreDefaultConfig', undefined],
+  ['undoPreset', undefined],
+  ['useJetBrainsFonts', undefined],
+  ['useTheme', new Set(['dark', 'icons', 'light', 'product'])],
+]);
+
+/** The notices the general page turns on and off */
+const NOTICES = ['showWelcomeMessage', 'showUpdateMessage', 'showReloadMessage', 'showFontMessage'] as const;
+type Notice = (typeof NOTICES)[number];
+
+/** The settings of VS Code the overview shows: a change redraws the page (the ones of this extension regenerate the theme) */
+const SHOWN_SETTINGS = ['workbench.colorTheme', 'workbench.iconTheme', 'workbench.productIconTheme', 'editor.fontFamily', 'markdown.preview.fontFamily'];
 
 /** An icon as the webview draws it */
 type ViewIcon =
@@ -69,13 +87,15 @@ type ViewIcon =
 /** Messages of the webview */
 type ViewMessage =
   | { accent: unknown; type: 'accentColor' | 'accentPreview' }
+  | { argument?: unknown; command: unknown; type: 'run' }
   | { byKey: unknown; type: 'colorByKey' }
   | { byName: unknown; type: 'byName' }
   | { byName: unknown; type: 'productByName' }
+  | { key: unknown; on: unknown; type: 'notice' }
   | { layers: unknown; type: 'colorLayers' | 'layers' | 'productLayers' }
   | { samples: unknown; type: 'samples' }
   | { targets: unknown; type: 'accentTargets' }
-  | { type: 'choosePreset' | 'defaultSamples' | 'ready' | 'reload' | 'workspaceSamples' };
+  | { type: 'defaultSamples' | 'ready' | 'reload' | 'workspaceSamples' };
 
 const TRANSLATED = [
   'accent',
@@ -94,6 +114,49 @@ const TRANSLATED = [
   'applyLight',
   'applyTo',
   'applying',
+  'cardColors',
+  'cardFonts',
+  'cardIcons',
+  'cardProduct',
+  'copyDiagnostics',
+  'copyDiagnosticsHint',
+  'fontsHint',
+  'groupColors',
+  'groupIcons',
+  'inUse',
+  'keywordsAccent',
+  'keywordsColors',
+  'keywordsGeneral',
+  'keywordsIcons',
+  'keywordsOverview',
+  'keywordsProduct',
+  'kit',
+  'kitHint',
+  'maintenance',
+  'navigation',
+  'noResults',
+  'notices',
+  'noticeFont',
+  'noticeReload',
+  'noticeUpdate',
+  'noticeWelcome',
+  'notInUse',
+  'open',
+  'pageAccent',
+  'pageColors',
+  'pageGeneral',
+  'pageIcons',
+  'pageOverview',
+  'pageProduct',
+  'removeFonts',
+  'restoreDefaults',
+  'restoreDefaultsHint',
+  'search',
+  'undoPreset',
+  'useDark',
+  'useFonts',
+  'useLight',
+  'useTheme',
   'base',
   'baseBadge',
   'baseTitle',
@@ -127,9 +190,6 @@ const TRANSLATED = [
   'productPreviewHint',
   'vscodeIcon',
   'syntax',
-  'tabColors',
-  'tabIcons',
-  'tabProduct',
   'ui',
   'files',
   'folders',
@@ -151,6 +211,7 @@ const TRANSLATED = [
   'preview',
   'presets',
   'presetsHint',
+  'presetsTitle',
   'reloadNeeded',
   'reloadWindow',
   'previewHint',
@@ -165,6 +226,11 @@ const TRANSLATED = [
   'workspaceSamples',
 ] as const;
 
+/** The pages of the settings window: the mixers keep the ids of the tabs they were (`openThemeMixer` takes them) */
+export const SETTINGS_PAGES = ['overview', 'general', 'accent', 'colors', 'icons', 'product'] as const;
+export type SettingsPage = (typeof SETTINGS_PAGES)[number];
+export const isSettingsPage = (value: unknown): value is SettingsPage => (SETTINGS_PAGES as readonly unknown[]).includes(value);
+
 /** Names given by the webview or stored: trimmed, non-empty, each once, at most MAX_SAMPLES */
 export const cleanSamples = (value: unknown): string[] => {
   if (!Array.isArray(value)) return [];
@@ -173,9 +239,9 @@ export const cleanSamples = (value: unknown): string[] => {
 };
 
 /**
- * The theme mixer: a page to choose the other icon themes mixed with this theme (`iconThemeLayers`) and the theme of
- * single names (`iconThemeByName`), with a preview of the icons each theme and the result give to sample names.
- * The settings are written like any other setting: the theme is regenerated, then the preview is refreshed.
+ * The settings window of the kit: an overview of its parts, the accent color, the mixers of the file icons
+ * (`iconThemeLayers`, `iconThemeByName`), color themes and product icons with a preview of the result, and the general
+ * settings. The settings are written like any other setting: the theme is regenerated, then the page is refreshed.
  */
 export class ThemeMixerPanel {
   private static current: ThemeMixerPanel | undefined;
@@ -183,10 +249,10 @@ export class ThemeMixerPanel {
   private readonly disposables: Disposable[] = [];
   private refreshTimer: NodeJS.Timeout | undefined;
   private roots = '';
-  /** The tab the page opens on, sent once the page is ready */
-  private tab: MixerTab = 'icons';
-  /** Whether `tab` was asked for and not yet delivered: a page loaded again after being hidden keeps the tab it had */
-  private tabPending = true;
+  /** The page the window opens on, sent once the page is ready */
+  private page: SettingsPage = 'overview';
+  /** Whether `page` was asked for and not yet delivered: a page loaded again after being hidden keeps the page it had */
+  private pagePending = true;
 
   private constructor(
     private readonly panel: WebviewPanel,
@@ -197,30 +263,33 @@ export class ThemeMixerPanel {
       this.panel.onDidDispose(() => this.dispose()),
       this.panel.webview.onDidReceiveMessage((message: ViewMessage) => this.receive(message)),
       window.onDidChangeActiveColorTheme(() => ThemeMixerPanel.refresh()),
+      workspace.onDidChangeConfiguration((event) => {
+        if (SHOWN_SETTINGS.some((setting) => event.affectsConfiguration(setting))) ThemeMixerPanel.refresh();
+      }),
     );
   }
 
-  /** Open the page on a tab, or show it on that tab when it is already open */
-  static show(context: ExtensionContext, tab: MixerTab) {
+  /** Open the window on a page, or show it on that page when it is already open */
+  static show(context: ExtensionContext, page: SettingsPage) {
     if (ThemeMixerPanel.current) {
       const current = ThemeMixerPanel.current;
-      current.tab = tab;
+      current.page = page;
       // a hidden page gets nothing now: it is loaded again when revealed and asks with `ready`
       const loaded = current.panel.visible;
       current.panel.reveal();
-      current.tabPending = !loaded;
-      if (loaded) current.postTab();
+      current.pagePending = !loaded;
+      if (loaded) current.postPage();
       return;
     }
     const panel = window.createWebviewPanel(VIEW_TYPE, i18next.t('themeMixer.title'), ViewColumn.Active, {
       enableScripts: true,
       localResourceRoots: ThemeMixerPanel.resourceRoots(),
       // A hidden page is dropped by VS Code and loaded again when shown (it asks for its state with `ready`, and keeps its
-      // tab and scroll position with `setState`): keeping it costs the memory of a page for as long as the editor is open
+      // page and scroll position with `setState`): keeping it costs the memory of a page for as long as the editor is open
       retainContextWhenHidden: false,
     });
     ThemeMixerPanel.current = new ThemeMixerPanel(panel, context);
-    ThemeMixerPanel.current.tab = tab;
+    ThemeMixerPanel.current.page = page;
   }
 
   /** Redraw the open page, after the theme was regenerated or the installed themes changed */
@@ -268,9 +337,9 @@ export class ThemeMixerPanel {
     try {
       switch (message?.type) {
         case 'ready': {
-          if (this.tabPending) {
-            this.tabPending = false;
-            this.postTab();
+          if (this.pagePending) {
+            this.pagePending = false;
+            this.postPage();
           }
           this.post();
           break;
@@ -304,8 +373,12 @@ export class ThemeMixerPanel {
           configService.setConfigValueWhereDefined('productIconByName', valid.length > 0 ? Object.fromEntries(valid) : undefined, ConfigurationTarget.Global);
           break;
         }
-        case 'choosePreset': {
-          await commands.executeCommand(`${EXTENSION_KEY}.choosePreset`);
+        case 'run': {
+          await this.run(message.command, message.argument);
+          break;
+        }
+        case 'notice': {
+          if ((NOTICES as readonly unknown[]).includes(message.key) && typeof message.on === 'boolean') configService[message.key as Notice] = message.on;
           break;
         }
         case 'reload': {
@@ -360,6 +433,20 @@ export class ThemeMixerPanel {
     }
   }
 
+  /** Run a command of the extension for a button of the page: only the ones it has, with the arguments they take */
+  private async run(command: unknown, argument: unknown) {
+    if (typeof command !== 'string' || !RUNNABLE.has(command)) return;
+    const allowed = RUNNABLE.get(command);
+    if (allowed && !allowed.has(argument)) return;
+    if (command === 'restoreDefaultConfig') {
+      // every setting of the kit goes back to its default: asked first, as nothing undoes it
+      const restore: MessageItem = { title: i18next.t('themeMixer.restoreDefaults') };
+      const answer = await window.showWarningMessage(i18next.t('themeMixer.restoreDefaultsQuestion'), { modal: true }, restore);
+      if (answer !== restore) return;
+    }
+    await (allowed ? commands.executeCommand(`${EXTENSION_KEY}.${command}`, argument) : commands.executeCommand(`${EXTENSION_KEY}.${command}`));
+  }
+
   /** The layers as the page lists them, in their order, written to the setting */
   private writeLayers(value: unknown) {
     const layers = Array.isArray(value)
@@ -397,8 +484,8 @@ export class ThemeMixerPanel {
     return cleanSamples([...folders.sort(compare), ...files.sort(compare)]);
   }
 
-  private postTab() {
-    this.panel.webview.postMessage({ tab: this.tab, type: 'tab' }).then(undefined, (error: unknown) => logger.error(String(error)));
+  private postPage() {
+    this.panel.webview.postMessage({ page: this.page, type: 'page' }).then(undefined, (error: unknown) => logger.error(String(error)));
   }
 
   /** Send the whole state of the page */
@@ -500,7 +587,10 @@ export class ThemeMixerPanel {
         style: font.style,
         weight: font.weight,
       })),
+      // the JetBrains fonts are in use when the user settings have the font lists this extension writes
+      fontsActive: JETBRAINS_FONT_SETTINGS.every(({ key, section, value }) => isJetBrainsFont(workspace.getConfiguration(section).inspect<string>(key)?.globalValue, value)),
       layers: layers.map((layer) => ({ ...layer, installed: installed(layer.theme), label: label(layer.theme) })),
+      notices: Object.fromEntries(NOTICES.map((key) => [key, configService[key]])),
       // a name can be given back the icon of this theme (iconThemeByName), not this theme added as a layer
       own: { id: ICON_THEME_ID, label: OWN_LABEL },
       product: { ...product, fonts: undefined },
@@ -511,6 +601,8 @@ export class ThemeMixerPanel {
       samples: this.samples(),
       strings: Object.fromEntries(TRANSLATED.map((key) => [key, i18next.t(`themeMixer.${key}`)])),
       themes: themes.map((theme) => ({ id: theme.id, label: theme.label })),
+      // a theme combination can be undone (PresetService keeps what it replaced)
+      undo: this.context.globalState.get<unknown>(PRESET_UNDO_KEY) !== undefined,
     };
   }
 

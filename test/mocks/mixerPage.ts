@@ -14,7 +14,8 @@ const root = join(__dirname, '..', '..');
 const PAGE_SCRIPT = join(root, 'media', 'themeMixer.js');
 
 /** What the page keeps with `vscode.setState` */
-export type SavedPageState = { places?: Record<string, 'above' | 'below'>; scroll?: number; tab?: string };
+/** What the page keeps with `setState`; `tab` is what the versions with tabs kept instead of `page` */
+export type SavedPageState = { page?: string; places?: Record<string, 'above' | 'below'>; scroll?: number; tab?: string };
 
 export type PageMessage = { type: string } & Record<string, unknown>;
 
@@ -48,7 +49,9 @@ export const mixerState = () => ({
   },
   columns: [] as Array<{ id: string; installed: boolean; label: string }>,
   fonts: [] as Array<{ family: string; src: string; style: string; weight: string }>,
+  fontsActive: false,
   layers: [] as Array<Record<string, unknown>>,
+  notices: { showFontMessage: true, showReloadMessage: true, showUpdateMessage: false, showWelcomeMessage: true } as Record<string, boolean>,
   own: { id: 'cool-theme-kit-icons', label: 'Cool Icons' },
   product: {
     byName: [] as Array<{ key: string; theme: string }>,
@@ -70,11 +73,12 @@ export const mixerState = () => ({
     { id: 'vs-seti', label: 'Seti' },
     { id: 'vscode-icons', label: 'VSCode Icons' },
   ],
+  undo: false,
 });
 
 export type MixerState = ReturnType<typeof mixerState>;
 
-/** A layer of the icons tab, as the extension lists it */
+/** A layer of the page of the file icons, as the extension lists it */
 export const iconLayer = (theme: string, files: string, folders: string, label = theme) => ({ files, folders, installed: true, label, theme });
 
 export class MixerPage {
@@ -93,7 +97,7 @@ export class MixerPage {
   private nextTimer = 1;
   private readonly timers = new Map<number, { at: number; run: () => void }>();
 
-  /** @param saved the state a page loaded again finds (its tab, scroll position and the places of the layers turned off) */
+  /** @param saved the state a page loaded again finds (its page, scroll position and the places of the layers turned off) */
   constructor(saved?: SavedPageState) {
     this.saved = saved;
     this.dom = new JSDOM('<!DOCTYPE html><html><head></head><body><main id="app"></main></body></html>', {

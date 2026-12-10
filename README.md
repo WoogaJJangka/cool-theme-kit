@@ -33,7 +33,7 @@
 ![The Get Started walkthrough of Cool Theme Kit](docs/screenshots/walkthrough.png)
 
 Or start from a ready-made combination: **Choose a Theme Combination (with Preview)** (also the first step of the
-walkthrough and a button of the Mix Themes page) lists eight of them, chosen in
+walkthrough and a button of the [settings window](#settings-window)) lists eight of them, chosen in
 [docs/THEME_COMBINATIONS.md](docs/THEME_COMBINATIONS.md):
 
 | Group | Combinations |
@@ -179,15 +179,15 @@ for the Web has the built-in colors).
 The **Choose the Accent Color (with Preview)** command lists named accents: the Islands blue and one accent per hue
 from the Material themes (Green `#79cb60`, Teal, Cyan, Aqua, Blue, Violet, Purple, Magenta, Pink, Coral, Orange,
 Yellow), a custom `#rrggbb`, and the way back to the Islands blue. Each accent is shown at once while you move through
-the list (or type a color); Enter keeps it and Escape goes back. The Colors tab of the
-[Mix Themes page](#mix-themes-page) does the same with named swatches, a color picker and a `#rrggbb` field.
+the list (or type a color); Enter keeps it and Escape goes back. The Accent color page of the
+[settings window](#settings-window) does the same with named swatches, a color picker and a `#rrggbb` field.
 VS Code reads a color theme only when the window reloads, so the preview writes the colors that change, for the
 moment, into the `"[Cool Islands Dark]"` and `"[Cool Islands Light]"` blocks of your `workbench.colorCustomizations`.
 Escape takes them away; a chosen accent goes into the theme files and its colors leave the setting on the next start.
 Your own values in those blocks are kept and put back.
 
 `accentTargets` paints more parts with the accent (the Islands blue when there is none). Each one can be turned on
-alone, here or with the checkboxes of the Colors tab:
+alone, here or with the checkboxes of the Accent color page of the settings window:
 
 ```json
 {
@@ -202,7 +202,7 @@ alone, here or with the checkboxes of the Colors tab:
 
 VS Code reads a color theme again only when the window reloads: when the mixed colors of the selected Cool Islands
 theme change, a notification offers to reload the window. The **Mix Color Themes (with Preview)** command opens the
-[Mix Themes page](#mix-themes-page) on its Colors tab.
+[settings window](#settings-window) on its page of the color themes.
 
 ## Fonts and Korean
 
@@ -228,7 +228,7 @@ Cool Islands color theme and have no editor font of your own, a notification off
 
 Korean is checked in every part: the interface and the settings are translated (a test keeps the translation complete),
 Korean file and folder names in your associations match in any Unicode form (macOS gives decomposed names), and the
-Mix Themes page breaks Korean lines between words.
+settings window breaks Korean lines between words and finds Korean words in any Unicode form.
 
 ## File icon features
 
@@ -651,20 +651,31 @@ Themes drawn with the color of the text (`usesCurrentColor`, like the built-in V
 of the default dark themes (`#cccccc`), and of the default light themes (`#3b3b3b`) in light color themes: VS Code only
 paints the icons of the selected theme with the text color.
 
-### Mix Themes page
+### Settings window
 
-The **Mix Themes (with Preview)** command opens a page to edit the layer settings without writing json, with a tab for
-the icons, one for the colors and one for the product icons.
+**Cool Theme Kit: Open Settings** opens a window with the settings of the kit, without writing json: the pages are
+listed on the left (a list at the top in a narrow window), and the search field above them finds a page by its title,
+the titles of its sections and a few keywords, in English and Korean.
+
+- **Overview**: whether each part of the kit is in use (Cool Icons, Cool Islands, Cool Islands Icons, the JetBrains
+  fonts), a button to use the ones that are not, a link to the page that customizes each, and the theme combinations.
+- **General**: the notifications of the extension, the theme combinations and their undo, **Copy Diagnostics** and
+  **Restore Default Configuration** (asked first).
+- **Colors**: the accent color, and the mixer of the color themes.
+- **Icons**: the mixers of the file icons and of the product icons.
+
+The mixers edit the layer settings with a preview. **Mix Themes (with Preview)** opens the window on the file icons,
+**Mix Color Themes (with Preview)** on the color themes.
 
 | Colors                                                                   | Product icons                                                                    |
 |--------------------------------------------------------------------------|----------------------------------------------------------------------------------|
 | ![The Colors tab](docs/screenshots/mix-color-themes.png)                 | ![The Product icons tab](docs/screenshots/mix-product-icon-themes.png)           |
 
-- **Icons**: add, order and remove the layers and choose their mode for files and folders, and give single names their
+- **File icons**: add, order and remove the layers and choose their mode for files and folders, and give single names their
   own theme. Its preview lists sample names (the default ones, the files and folders at the top of the workspace, or
   your own) with the icon of the result and the icon of each installed theme. Click the icon of a theme to use it for
   that name (`iconThemeByName`), click it again to stop.
-- **Colors** (also **Mix Color Themes (with Preview)**): add, order and remove the color layers, choose their mode for
+- **Color themes**: add, order and remove the color layers, choose their mode for
   the workbench and the syntax and the Cool Islands theme they mix into, and give single keys their own theme. Its
   preview shows workbench colors and a line of Python with Korean text in the result, in Cool Islands alone and in each
   theme mixed in.
@@ -710,8 +721,8 @@ A layer is `fill` (a plain id: only the icons Cool Islands Icons has none for), 
 `off`. `productIconByName` gives icon ids, or globs of them, the icon of a theme. From the strongest to the weakest:
 `productIconByName` > the `override` layers (the first listed wins) > Cool Islands Icons > the `fill` layers (the first
 listed wins). The fonts of the other themes are copied into this extension's folder. When Cool Islands Icons is the
-selected product icon theme and its icons change, a notification offers to reload the window. The Product icons tab of
-the [Mix Themes page](#mix-themes-page) edits both settings with a preview.
+selected product icon theme and its icons change, a notification offers to reload the window. The page of the product
+icons of the [settings window](#settings-window) edits both settings with a preview.
 
 As a layer, `a-file-icon-vscode-product-icon-theme` is the product icon theme of the original Atom Material Icons when
 it is installed, the way VS Code reads that id, and Cool Material Icons otherwise (the settings written before Cool
@@ -822,8 +833,9 @@ Here's a list of the available commands:
 | **Choose the Accent Color (with Preview)** | Pick a named accent or a `#rrggbb` for Cool Islands, shown at once. See [Accent color](#accent-color). |
 | **Choose a Theme Combination (with Preview)** / **Undo the Last Theme Combination** | Apply a ready-made combination of themes and settings, or put the settings back. See [Getting started](#getting-started). |
 | **Icon Packs**                    | Select icon packs that enable additional icons (e.g. for Angular, React, Ngrx...). |
-| **Mix Themes (with Preview)**      | Mix other installed icon and color themes, with a preview of the result.           |
-| **Mix Color Themes (with Preview)** | The same page, on its Colors tab.                                                 |
+| **Open Settings**                 | The settings window of the kit. See [Settings window](#settings-window).          |
+| **Mix Themes (with Preview)**      | The settings window, on the mixer of the file icons.                              |
+| **Mix Color Themes (with Preview)** | The settings window, on the mixer of the color themes.                           |
 | **Use the JetBrains Fonts** / **Stop Using the JetBrains Fonts** | Write the JetBrains font lists to your user settings, or remove them. |
 | **Copy Diagnostics (for a Bug Report)** | Copy what a bug report needs, to paste into an issue. See [Reporting a problem](#reporting-a-problem). |
 | **Restore Default Configuration** | Reset the default configurations of the icon theme.                                |
@@ -855,7 +867,7 @@ Some options of the JetBrains plugin cannot be built with the VS Code icon theme
 
 | Where                                   | What works                                                                                   |
 |-----------------------------------------|----------------------------------------------------------------------------------------------|
-| VS Code desktop 1.95 or later           | Everything. Checked on 1.95.0 and 1.147.0 (activation, Mix Themes page, regenerated themes). |
+| VS Code desktop 1.95 or later           | Everything. Checked on 1.95.0 and 1.147.0 (activation, settings window, regenerated themes). |
 | VS Code for the Web (vscode.dev)        | The themes as they are built: Cool Icons, Cool Islands Dark/Light, the product icons. The settings that change them (icon settings, accent color, mixed themes) are not applied: the extension cannot write its theme files there. |
 | A read-only install (system-wide install, read-only folder) | The same as the web: the default themes work. A notice says once (per version) that the settings are not applied, instead of an error at every change. |
 | An untrusted folder (Restricted Mode)   | Everything, except the `filesAssociations`, `foldersAssociations` and `languagesAssociations` of the folder's settings, which may point to SVG files: only those of your user settings apply until you trust the folder. |
