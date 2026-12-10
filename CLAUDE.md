@@ -121,7 +121,9 @@
   (+ SVG 를 바꾸면 `getFileConfigHash`), `ConfigService`(getter/setter, `getIconSettings`, `resetConfig`, `EMPTY_DEFAULTS`),
   `package.json` `contributes.configuration`, `package.nls.json` + `package.nls.ko.json`(한국어는 필수, 다른 언어는 없으면 영어로
   대체). 화면 문구(`src/i18n/locales/`)도 `en.json` + `ko.json`. `test/unit/korean.test.ts` 가 한국어 누락·`{{자리}}` 불일치·
-  다른 언어의 남는 키를 잡는다.
+  다른 언어의 남는 키를 잡는다. 화면 문구 파일은 `i18n/i18next.ts` 의 `resources` 에 **소문자 키**(파일 이름 그대로)로 등록하고
+  `lowerCaseLng: true` 로 찾는다: i18next 는 지역이 붙은 코드를 표준 표기(`zh-CN`)로 바꿔 찾아서, 2026-12-10 전에는 `zh-cn`·`zh-tw`·
+  `pt-br`·`pt-pt` 가 영어로 나왔다. `test/unit/locales.test.ts` 가 모든 파일이 소문자·표준 표기 둘 다에서 쓰이는지 본다.
 - 설정 값은 `helpers/settingValues`(`booleanValue`·`oneOf`·`numberInRange`·`stringList`·`recordValue`)로 읽는다: VS Code 는 형식이 틀린 값에
   밑줄만 긋고 그대로 넘겨줘서, 숫자인 `activeIconPacks`·`folderTheme` 이 재생성을 멈추고 `opacity: -1` 이 SVG 에 들어갔다(2026-12-03).
   형식이 틀리면 정하지 않은 값으로 읽는다. 연결 설정(`*Associations`)의 아이콘 이름이 번들에 없으면 그 항목만 건너뛴다
