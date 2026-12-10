@@ -15,9 +15,27 @@ const PAGE_SCRIPT = join(root, 'media', 'themeMixer.js');
 
 /** What the page keeps with `vscode.setState` */
 /** What the page keeps with `setState`; `tab` is what the versions with tabs kept instead of `page` */
-export type SavedPageState = { page?: string; places?: Record<string, 'above' | 'below'>; scroll?: number; tab?: string };
+export type SavedPageState = {
+  draft?: Record<string, unknown>;
+  page?: string;
+  places?: Record<string, 'above' | 'below'>;
+  scroll?: number;
+  tab?: string;
+};
 
 export type PageMessage = { type: string } & Record<string, unknown>;
+
+/** The settings of the page of the file icons, at their defaults */
+export const iconLookSettings = (): Record<string, boolean | number | string> => ({
+  folderColor: '#90a4ae',
+  folderTheme: 'specific',
+  iconStyle: 'glass',
+  monochrome: false,
+  monochromeColor: '#90a4ae',
+  opacity: 1,
+  roleMarks: true,
+  saturation: 1,
+});
 
 /** The state the extension sends (src/panels/ThemeMixerPanel.ts `state`), with one theme of each kind to mix */
 export const mixerState = () => ({
@@ -50,6 +68,12 @@ export const mixerState = () => ({
   columns: [] as Array<{ id: string; installed: boolean; label: string }>,
   fonts: [] as Array<{ family: string; src: string; style: string; weight: string }>,
   fontsActive: false,
+  iconLook: {
+    accentFolders: false,
+    defaults: iconLookSettings(),
+    light: false,
+    settings: iconLookSettings(),
+  },
   layers: [] as Array<Record<string, unknown>>,
   notices: { showFontMessage: true, showReloadMessage: true, showUpdateMessage: false, showWelcomeMessage: true } as Record<string, boolean>,
   own: { id: 'cool-theme-kit-icons', label: 'Cool Icons' },

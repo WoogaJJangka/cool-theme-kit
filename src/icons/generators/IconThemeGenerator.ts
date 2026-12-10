@@ -23,8 +23,10 @@ import { saturationService } from './SaturationService';
 import { ThemeLayerGenerator } from './ThemeLayerGenerator';
 
 import type { AtomConfig } from 'src/@types/config';
+import type { FileCopy } from 'src/helpers/fileCopies';
 import type { LanguageLookup, LayerTheme } from 'src/helpers/themeLayers';
 import type { IconGroup, IconKind, IconMetric, IconMetrics, IconRole } from 'src/icons/glass/glassIcons';
+import type { ThemeJson } from './ThemeLayerGenerator';
 
 /** The measures of the bundled icons the glass, glossy and tile styles place them with (`bun run sync:metrics`), in `assets/icons` */
 const METRICS_FILE = 'metrics.json';
@@ -145,6 +147,18 @@ export class IconThemeGenerator {
     // the icons of other settings and of the themes no longer mixed, once the theme no longer points to them
     for (const [folder, written] of this.writtenIcons) this.removeStaleIcons(folder, written);
     ThemeLayerGenerator.clean(this.iconPath(), this.layerFiles);
+  }
+
+  /**
+   * The theme json these settings give and the copy that would write each of its icon files, without reading or
+   * writing an icon: the preview of settings not applied yet (the settings window). The other themes are not mixed in.
+   */
+  preview(): { copyOf: (target: string) => FileCopy | undefined; json: ThemeJson } {
+    this.generateJsonConfig();
+    return {
+      copyOf: (target) => this.copies.get(target),
+      json: structuredClone(this.iconConfig) as ThemeJson,
+    };
   }
 
   /**

@@ -6,7 +6,9 @@ import { isJetBrainsFont, JETBRAINS_FONT_SETTINGS } from 'src/helpers/fonts';
 import { normalizeByName, normalizeLayers, parseNameKey, pinnedTheme, serializeLayers } from 'src/helpers/themeLayers';
 import { ThemePreview } from 'src/helpers/themePreview';
 import { getExtensionPath, getLanguageLookup, isOwnIconTheme, listIconThemes } from 'src/helpers/vscodeUtils';
+import { getDefaultConfig } from 'src/icons/configUtils';
 import { colorMixerState } from 'src/panels/colorMixerState';
+import { ICON_LOOK_KEYS, iconLookPreview, normalizeIconDraft } from 'src/panels/iconLookPreview';
 import { productMixerState } from 'src/panels/productMixerState';
 import { ISLANDS_PRODUCT_THEME_ID } from 'src/productIcons/islandsProductTheme';
 import { ProductIconGenerator } from 'src/productIcons/ProductIconGenerator';
@@ -24,9 +26,10 @@ import { ColorThemeGenerator, kindOf } from 'src/themes/ColorThemeGenerator';
 import { COLOR_THEMES, THEMES_FOLDER } from 'src/themes/colorThemes';
 import { ColorThemeKind, commands, ConfigurationTarget, FileType, Uri, ViewColumn, window, workspace } from 'vscode';
 
-import type { LayerMode } from 'src/@types/config';
+import type { AtomConfig, LayerMode } from 'src/@types/config';
 import type { PreviewFont, PreviewIcon } from 'src/helpers/themePreview';
 import type { InstalledIconTheme } from 'src/helpers/vscodeUtils';
+import type { IconLook, IconLookKey, IconLookPreview } from 'src/panels/iconLookPreview';
 import type { Disposable, ExtensionContext, MessageItem, Webview, WebviewPanel } from 'vscode';
 
 const VIEW_TYPE = `${EXTENSION_KEY}.themeMixer`;
@@ -91,9 +94,11 @@ type ViewMessage =
   | { byKey: unknown; type: 'colorByKey' }
   | { byName: unknown; type: 'byName' }
   | { byName: unknown; type: 'productByName' }
+  | { draft: unknown; id: unknown; type: 'iconPreview' }
   | { key: unknown; on: unknown; type: 'notice' }
   | { layers: unknown; type: 'colorLayers' | 'layers' | 'productLayers' }
   | { samples: unknown; type: 'samples' }
+  | { settings: unknown; type: 'iconLook' }
   | { targets: unknown; type: 'accentTargets' }
   | { type: 'defaultSamples' | 'ready' | 'reload' | 'workspaceSamples' };
 
@@ -224,10 +229,45 @@ const TRANSLATED = [
   'updateSamples',
   'use',
   'workspaceSamples',
+  'afterApply',
+  'apply',
+  'defaultValue',
+  'discard',
+  'draftChanged',
+  'draftNone',
+  'effects',
+  'effectsHint',
+  'folderColor',
+  'folderColorAccent',
+  'folderTheme',
+  'folderThemeClassic',
+  'folderThemeNone',
+  'folderThemeSpecific',
+  'iconStyle',
+  'iconStyleHint',
+  'keywordsFiles',
+  'lookPreviewHint',
+  'monochrome',
+  'monochromeColor',
+  'now',
+  'opacity',
+  'pageFiles',
+  'roleMarks',
+  'roleMarksHint',
+  'roleMarksLabel',
+  'saturation',
+  'styleFlat',
+  'styleFlatHint',
+  'styleGlass',
+  'styleGlassHint',
+  'styleGlossy',
+  'styleGlossyHint',
+  'styleTile',
+  'styleTileHint',
 ] as const;
 
 /** The pages of the settings window: the mixers keep the ids of the tabs they were (`openThemeMixer` takes them) */
-export const SETTINGS_PAGES = ['overview', 'general', 'accent', 'colors', 'icons', 'product'] as const;
+export const SETTINGS_PAGES = ['overview', 'general', 'accent', 'colors', 'files', 'icons', 'product'] as const;
 export type SettingsPage = (typeof SETTINGS_PAGES)[number];
 export const isSettingsPage = (value: unknown): value is SettingsPage => (SETTINGS_PAGES as readonly unknown[]).includes(value);
 
@@ -373,6 +413,14 @@ export class ThemeMixerPanel {
           configService.setConfigValueWhereDefined('productIconByName', valid.length > 0 ? Object.fromEntries(valid) : undefined, ConfigurationTarget.Global);
           break;
         }
+        case 'iconPreview': {
+          await this.postIconPreview(message.draft, message.id);
+          break;
+        }
+        case 'iconLook': {
+          this.writeIconLook(message.settings);
+          break;
+        }
         case 'run': {
           await this.run(message.command, message.argument);
           break;
@@ -445,6 +493,53 @@ export class ThemeMixerPanel {
       if (answer !== restore) return;
     }
     await (allowed ? commands.executeCommand(`${EXTENSION_KEY}.${command}`, argument) : commands.executeCommand(`${EXTENSION_KEY}.${command}`));
+  }
+
+  /** The settings of the page of the file icons as they are now (the folder color of the setting, not of the accent) */
+  private static iconLook(): IconLook {
+    return {
+      folderColor: configService.folderColor,
+      folderTheme: configService.folderTheme,
+      iconStyle: configService.iconStyle,
+      monochrome: configService.monochrome,
+      monochromeColor: configService.monochromeColor,
+      opacity: configService.opacity,
+      roleMarks: configService.roleMarks,
+      saturation: configService.saturation,
+    };
+  }
+
+  /** The draft of the page of the file icons applied: the settings it changes, each where it is set (else the workspace) */
+  private writeIconLook(value: unknown) {
+    const current = ThemeMixerPanel.iconLook();
+    for (const [key, setting] of Object.entries(normalizeIconDraft(value)) as Array<[IconLookKey, unknown]>) {
+      if (setting !== current[key]) configService.setConfigValueWhereDefined(key, setting, ConfigurationTarget.Workspace);
+    }
+  }
+
+  /**
+   * Draw the icons of the page of the file icons for a draft, and send them with the id the page gave: the page shows
+   * the answer to its last request only
+   */
+  private async postIconPreview(draft: unknown, id: unknown) {
+    const settings: Partial<AtomConfig> = configService.getIconSettings();
+    const changes = normalizeIconDraft(draft);
+    // the accent paints the folders: the folder color of the draft is not what they get
+    if (configService.accentTargets.includes('folders')) delete changes.folderColor;
+    const extensionPath = getExtensionPath();
+    const light = [ColorThemeKind.Light, ColorThemeKind.HighContrastLight].includes(window.activeColorTheme.kind);
+    let preview: IconLookPreview | null = null;
+    try {
+      preview = await iconLookPreview(settings, changes, {
+        extensionPath,
+        languages: getLanguageLookup(),
+        light,
+        paths: { dist: join(extensionPath, 'dist'), iconGenerator: join(extensionPath, 'iconGenerator') },
+      });
+    } catch (error) {
+      logger.error(`Theme mixer: preview of the icons: ${String(error)}`);
+    }
+    this.panel.webview.postMessage({ id, preview, type: 'iconPreview' }).then(undefined, (error: unknown) => logger.error(String(error)));
   }
 
   /** The layers as the page lists them, in their order, written to the setting */
@@ -589,6 +684,14 @@ export class ThemeMixerPanel {
       })),
       // the JetBrains fonts are in use when the user settings have the font lists this extension writes
       fontsActive: JETBRAINS_FONT_SETTINGS.every(({ key, section, value }) => isJetBrainsFont(workspace.getConfiguration(section).inspect<string>(key)?.globalValue, value)),
+      // the settings of the page of the file icons, their defaults, and whether the accent paints the folders instead
+      iconLook: {
+        accentFolders: configService.accentTargets.includes('folders'),
+        defaults: Object.fromEntries(ICON_LOOK_KEYS.map((key) => [key, getDefaultConfig()[key]])),
+        // the preview draws the light variants: a new preview is asked for when the color theme changes kind
+        light,
+        settings: ThemeMixerPanel.iconLook(),
+      },
       layers: layers.map((layer) => ({ ...layer, installed: installed(layer.theme), label: label(layer.theme) })),
       notices: Object.fromEntries(NOTICES.map((key) => [key, configService[key]])),
       // a name can be given back the icon of this theme (iconThemeByName), not this theme added as a layer

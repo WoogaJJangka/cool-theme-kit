@@ -662,7 +662,12 @@ the titles of its sections and a few keywords, in English and Korean.
 - **General**: the notifications of the extension, the theme combinations and their undo, **Copy Diagnostics** and
   **Restore Default Configuration** (asked first).
 - **Colors**: the accent color, and the mixer of the color themes.
-- **Icons**: the mixers of the file icons and of the product icons.
+- **Icons**: the look of the file icons, and the mixers of the file icons and of the product icons.
+
+The **File icons** page changes the style (glass, glossy, tile, flat, each card showing a few icons in it), the role
+marks, the folder icons and their color, and the opacity, saturation and monochrome effects. The changes are kept as a
+draft, with the icons of a few names now and after applying them on the right, and **Apply** writes them together: the
+icons are drawn again once, not for each change.
 
 The mixers edit the layer settings with a preview. **Mix Themes (with Preview)** opens the window on the file icons,
 **Mix Color Themes (with Preview)** on the color themes.

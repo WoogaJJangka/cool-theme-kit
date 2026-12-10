@@ -11,6 +11,10 @@ All notable changes to this project will be documented in this file. Dates are d
   and a link to the page that customizes it; the general page turns the notifications on and off, and has the theme
   combinations and their undo, the diagnostics and the restore of the defaults (asked first now). Mix Themes and Mix
   Color Themes open the window on their mixer.
+- feat: a **File icons** page in the settings window: the style of the icons (glass, glossy, tile, flat, each card
+  showing icons drawn in it), the role marks, the folder icons and their color, and the opacity, saturation and
+  monochrome effects. Changes are a draft with a preview of the icons now and after applying them, applied together
+  with **Apply**.
 - chore: the extension is listed as **Cool Theme Kit** again, without "(JetBrains Look)", the name it had while the
   Marketplace held the name of the removed extension.
 - fix: the hex field of the accent color in Mix Themes (Colors tab) took only the colors without a digit (`#abcdef`):

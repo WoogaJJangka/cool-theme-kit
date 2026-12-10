@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { iconLayer, MixerPage, mixerState } from '../mocks/mixerPage';
+import { iconLayer, iconLookSettings, MixerPage, mixerState } from '../mocks/mixerPage';
 
 import type { MixerState } from '../mocks/mixerPage';
 
@@ -153,6 +153,161 @@ describe('the page of the theme mixer', () => {
     });
   });
 
+  describe('the page of the file icons', () => {
+    const open = (change: (state: MixerState) => void = () => undefined) => {
+      const state = mixerState();
+      change(state);
+      page.receive({ page: 'files', type: 'page' });
+      page.show(state);
+      return state;
+    };
+    const card = (name: string) => page.all('.style-card').find((item) => item.querySelector('strong')?.textContent === name) as HTMLElement;
+    const bar = () => page.one('.look-bar');
+    const icon = (src: string | null, name: string) => ({ name, src });
+    const preview = (id: unknown, src = 'data:image/svg+xml;base64,AA==') => ({
+      id,
+      preview: {
+        rows: [
+          { current: src, draft: src, name: 'main.py' },
+          { current: src, draft: null, name: 'notes/' },
+        ],
+        styles: { flat: [icon(src, 'main.py')], glass: [icon(src, 'main.py'), icon(null, 'src/')], glossy: [], tile: [] },
+      },
+      type: 'iconPreview',
+    });
+
+    it('shows the settings, and the icons the extension draws for them', () => {
+      open();
+      assert.deepEqual(page.all('.style-card strong').map((item) => item.textContent), ['styleGlass', 'styleGlossy', 'styleTile', 'styleFlat']);
+      assert.equal(card('styleGlass').getAttribute('aria-checked'), 'true');
+      assert.equal(page.one<HTMLInputElement>('.check input', page.section('roleMarks')).checked, true);
+      assert.equal(page.one<HTMLSelectElement>('select', page.section('folderTheme')).value, 'specific');
+      assert.equal(page.one<HTMLInputElement>('input[type="color"]', page.section('folderTheme')).value, '#90a4ae');
+      assert.deepEqual(page.all('.range-value').map((item) => item.textContent), ['100%', '100%']);
+      assert.equal(page.all('input[type="color"]', page.section('effects')).length, 0);
+      assert.equal(bar().textContent?.startsWith('draftNone'), true);
+      assert.equal(page.button('apply', bar()).disabled, true);
+
+      // the icons are asked for at once, and the answer to that request is shown
+      assert.deepEqual(page.sent('iconPreview'), [{ draft: {}, id: 1, type: 'iconPreview' }]);
+      page.receive(preview(1));
+      assert.deepEqual(page.all('.look-table tbody tr').map((row) => [row.className, row.querySelector('.name')?.textContent, page.all('img', row).length]), [
+        ['', 'main.py', 2],
+        ['changed', 'notes/', 1],
+      ]);
+      assert.equal(page.all('.look-icon.none', page.one('.look-table')).length, 1);
+      assert.deepEqual(page.all('.look-icon', card('styleGlass')).map((item) => item.title), ['main.py', 'src/']);
+      assert.equal(page.all('.look-icon', card('styleTile')).length, 0);
+
+      // the same state asks for nothing more
+      page.show(mixerState());
+      page.tick(1000);
+      assert.equal(page.sent('iconPreview').length, 1);
+    });
+
+    it('keeps the changes as a draft, asks for its icons once the changes stop, and shows only the last answer', () => {
+      open();
+      page.click(card('styleTile'));
+      page.setChecked(page.one<HTMLInputElement>('.check input', page.section('roleMarks')), false);
+      assert.equal(card('styleTile').getAttribute('aria-checked'), 'true');
+      assert.equal(card('styleGlass').getAttribute('aria-checked'), 'false');
+      assert.equal(page.sent('iconPreview').length, 1);
+      assert.equal(page.pending, false);
+
+      page.tick(150);
+      assert.deepEqual(page.last('iconPreview'), { draft: { iconStyle: 'tile', roleMarks: false }, id: 2, type: 'iconPreview' });
+      assert.equal(bar().classList.contains('changed'), true);
+      assert.equal(page.button('apply', bar()).disabled, false);
+
+      // an answer to an earlier request comes late: not shown
+      page.receive(preview(1, 'data:old'));
+      assert.equal(page.all('.look-table tbody tr').length, 0);
+      page.receive(preview(2));
+      assert.equal(page.all('.look-table tbody tr').length, 2);
+
+      // back to the setting: the draft no longer has it
+      page.setChecked(page.one<HTMLInputElement>('.check input', page.section('roleMarks')), true);
+      page.tick(150);
+      assert.deepEqual(page.last('iconPreview')?.draft, { iconStyle: 'tile' });
+      assert.deepEqual(page.saved?.draft, { iconStyle: 'tile' });
+    });
+
+    it('applies the draft together, and drops what the settings now have', () => {
+      open();
+      page.click(card('styleFlat'));
+      page.choose(page.one<HTMLSelectElement>('select', page.section('folderTheme')), 'classic');
+      page.click(page.button('apply', bar()));
+      assert.deepEqual(page.last('iconLook'), { settings: { folderTheme: 'classic', iconStyle: 'flat' }, type: 'iconLook' });
+      assert.equal(page.pending, true);
+
+      // one of them written so far: the other stays in the draft
+      open((state) => {
+        state.iconLook.settings.iconStyle = 'flat';
+      });
+      assert.deepEqual(page.saved?.draft, { folderTheme: 'classic' });
+      assert.equal(card('styleFlat').getAttribute('aria-checked'), 'true');
+
+      open((state) => {
+        state.iconLook.settings.iconStyle = 'flat';
+        state.iconLook.settings.folderTheme = 'classic';
+      });
+      assert.deepEqual(page.saved?.draft, {});
+      assert.equal(page.button('apply', bar()).disabled, true);
+    });
+
+    it('discards the draft, or makes one of the defaults', () => {
+      open((state) => {
+        state.iconLook.settings.iconStyle = 'tile';
+        state.iconLook.settings.opacity = 0.5;
+      });
+      page.click(page.button('defaultValue', bar()));
+      assert.deepEqual(page.saved?.draft, { iconStyle: 'glass', opacity: 1 });
+      assert.equal(card('styleGlass').getAttribute('aria-checked'), 'true');
+
+      page.click(page.button('discard', bar()));
+      assert.deepEqual(page.saved?.draft, {});
+      assert.equal(card('styleTile').getAttribute('aria-checked'), 'true');
+      assert.deepEqual(page.last('iconPreview')?.draft, {});
+    });
+
+    it('changes the effects with sliders that keep their drag, and the color of monochrome icons', () => {
+      open();
+      const slider = page.one<HTMLInputElement>('input[type="range"]', page.section('effects'));
+      page.type(slider, '0.35');
+      assert.equal(page.one<HTMLInputElement>('input[type="range"]', page.section('effects')), slider);
+      assert.equal(page.all('.range-value')[0].textContent, '35%');
+      assert.equal(bar().classList.contains('changed'), true);
+
+      page.setChecked(page.all<HTMLInputElement>('.check input', page.section('effects'))[0], true);
+      const color = page.one<HTMLInputElement>('input[type="color"]', page.section('effects'));
+      color.value = '#FF0000';
+      color.dispatchEvent(new page.window.Event('change', { bubbles: true }));
+      page.tick(150);
+      assert.deepEqual(page.last('iconPreview')?.draft, { monochrome: true, monochromeColor: '#ff0000', opacity: 0.35 });
+    });
+
+    it('leaves the folder color to the accent when the accent paints the folders', () => {
+      open((state) => {
+        state.iconLook.accentFolders = true;
+        state.iconLook.settings.folderColor = '#abc';
+      });
+      const color = page.one<HTMLInputElement>('input[type="color"]', page.section('folderTheme'));
+      assert.equal(color.disabled, true);
+      assert.equal(color.value, '#aabbcc');
+      page.click(page.button('open', page.section('folderTheme')));
+      assert.equal(page.one('h1').textContent, 'pageAccent');
+    });
+
+    it('keeps the draft for a page loaded again', () => {
+      page.close();
+      page = new MixerPage({ draft: { iconStyle: 'glossy' }, page: 'files' });
+      page.show(mixerState());
+      assert.equal(card('styleGlossy').getAttribute('aria-checked'), 'true');
+      assert.deepEqual(page.last('iconPreview'), { draft: { iconStyle: 'glossy' }, id: 1, type: 'iconPreview' });
+      assert.deepEqual(iconLookSettings().iconStyle, 'glass');
+    });
+  });
+
   describe('the pages and their navigation', () => {
     const navigation = (target: MixerPage = page) => target.all('.nav-list > *').map((item) => item.textContent);
     const titles = () => page.all('section h2').map((title) => title.textContent);
@@ -166,7 +321,7 @@ describe('the page of the theme mixer', () => {
 
       assert.equal(page.one('h1').textContent, 'pageOverview');
       assert.deepEqual(titles(), ['kit', 'presetsTitle']);
-      assert.deepEqual(navigation(), ['pageOverview', 'pageGeneral', 'groupColors', 'pageAccent', 'pageColors', 'groupIcons', 'pageIcons', 'pageProduct']);
+      assert.deepEqual(navigation(), ['pageOverview', 'pageGeneral', 'groupColors', 'pageAccent', 'pageColors', 'groupIcons', 'pageFiles', 'pageIcons', 'pageProduct']);
       assert.deepEqual(crumbs(), ['Cool Theme Kit', 'pageOverview']);
       assert.equal(page.button('pageOverview', page.one('nav')).getAttribute('aria-current'), 'page');
     });
@@ -179,6 +334,7 @@ describe('the page of the theme mixer', () => {
         ['pageProduct', ['productLayers', 'productByName', 'productPreview'], 'product'],
         ['pageGeneral', ['notices', 'presetsTitle', 'maintenance'], 'general'],
         ['pageIcons', ['layers', 'byName', 'preview'], 'icons'],
+        ['pageFiles', ['iconStyle', 'roleMarks', 'folderTheme', 'effects'], 'files'],
       ];
       for (const [label, sections, id] of pages) {
         page.click(page.button(label, page.one('nav')));
@@ -250,7 +406,7 @@ describe('the page of the theme mixer', () => {
       const select = page.one<HTMLSelectElement>('select.page-select');
       assert.deepEqual(
         page.all<HTMLOptionElement>('option', select).map((option) => option.textContent),
-        ['pageOverview', 'pageGeneral', 'groupColors › pageAccent', 'groupColors › pageColors', 'groupIcons › pageIcons', 'groupIcons › pageProduct'],
+        ['pageOverview', 'pageGeneral', 'groupColors › pageAccent', 'groupColors › pageColors', 'groupIcons › pageFiles', 'groupIcons › pageIcons', 'groupIcons › pageProduct'],
       );
       assert.equal(select.value, 'icons');
 
@@ -263,7 +419,7 @@ describe('the page of the theme mixer', () => {
       const state = { ...mixerState(), active: false, colorActive: false, productActive: false };
       page.show(state);
       assert.equal(page.one('.warning').textContent, 'inactive');
-      for (const [label, warning] of [['pageAccent', 'colorInactive'], ['pageColors', 'colorInactive'], ['pageProduct', 'productInactive']]) {
+      for (const [label, warning] of [['pageAccent', 'colorInactive'], ['pageColors', 'colorInactive'], ['pageProduct', 'productInactive'], ['pageFiles', 'inactive']]) {
         page.click(page.button(label, page.one('nav')));
         assert.equal(page.one('.warning').textContent, warning);
       }
@@ -302,7 +458,7 @@ describe('the page of the theme mixer', () => {
         assert.deepEqual(navigation(), ['pageGeneral']);
 
         page.type(search(), '');
-        assert.equal(navigation().length, 8);
+        assert.equal(navigation().length, 9);
       });
 
       it('finds a Korean word typed in any composition', () => {
@@ -333,7 +489,7 @@ describe('the page of the theme mixer', () => {
 
         page.key(search(), 'Escape');
         assert.equal(search().value, '');
-        assert.equal(navigation().length, 8);
+        assert.equal(navigation().length, 9);
       });
 
       it('keeps the field, its text and its focus when the page is drawn again', () => {

@@ -39,7 +39,7 @@
   let pendingTimer = 0;
 
   const send = (/** @type {any} */ message) => {
-    if (['accentColor', 'accentTargets', 'byName', 'colorByKey', 'colorLayers', 'layers', 'notice', 'productByName', 'productLayers'].includes(message.type)) {
+    if (['accentColor', 'accentTargets', 'byName', 'colorByKey', 'colorLayers', 'iconLook', 'layers', 'notice', 'productByName', 'productLayers'].includes(message.type)) {
       document.body.classList.add('pending');
       clearTimeout(pendingTimer);
       pendingTimer = setTimeout(() => document.body.classList.remove('pending'), 30_000);
@@ -802,7 +802,7 @@
   let page = saved.page || saved.tab || 'overview';
   let scroll = saved.scroll || 0;
   let restoreScroll = scroll > 0;
-  const saveState = () => vscode.setState({ page, places, scroll });
+  const saveState = () => vscode.setState({ draft, page, places, scroll });
 
   let scrollFrame = 0;
   window.addEventListener('scroll', () => {
@@ -821,6 +821,233 @@
       : undefined;
 
   const warning = (/** @type {boolean} */ active, /** @type {string} */ key) => (active ? undefined : h('p', { className: 'warning', text: t(key) }));
+
+
+  // ---------------------------------------------------------------- File icons: a draft with a preview
+
+  /**
+   * The settings of the page of the file icons changed and not applied yet, kept with the page: the icons are drawn
+   * again for each change of a setting (thousands of files), so the changes are applied together
+   * @type {Record<string, any>}
+   */
+  let draft = (saved.draft && typeof saved.draft === 'object') ? saved.draft : {};
+  /** @type {{ rows: Array<{ current: string | null, draft: string | null, name: string }>, styles: Record<string, Array<{ name: string, src: string | null }>> } | null} */
+  let lookPreview = null;
+  let previewId = 0;
+  let previewAsked = '';
+  /** @type {any} */
+  let lookTimer = 0;
+
+  const lookValue = (/** @type {string} */ key) => (key in draft ? draft[key] : state.iconLook.settings[key]);
+
+  /** Ask the extension for the icons of the draft once the changes stop for a moment: only the answer to the last request is shown */
+  const askPreview = (now = false) => {
+    clearTimeout(lookTimer);
+    const ask = () => {
+      const asked = JSON.stringify([state.iconLook, draft]);
+      if (asked === previewAsked) return;
+      previewAsked = asked;
+      previewId += 1;
+      vscode.postMessage({ draft, id: previewId, type: 'iconPreview' });
+    };
+    if (now) ask();
+    else lookTimer = setTimeout(ask, 150);
+  };
+
+  /** Change a setting of the draft: a value equal to the setting leaves the draft */
+  const setDraft = (/** @type {string} */ key, /** @type {any} */ value) => {
+    if (value === state.iconLook.settings[key]) delete draft[key];
+    else draft[key] = value;
+    saveState();
+    askPreview();
+  };
+
+  /** The settings the extension now has leave the draft: once applied, or changed elsewhere to the same value */
+  const pruneDraft = () => {
+    if (!state.iconLook) return;
+    const kept = Object.keys(draft).filter((key) => key in state.iconLook.settings && draft[key] !== state.iconLook.settings[key]);
+    if (kept.length === Object.keys(draft).length) return;
+    draft = Object.fromEntries(kept.map((key) => [key, draft[key]]));
+    saveState();
+  };
+
+  const STYLES = [
+    ['glass', 'styleGlass', 'styleGlassHint'],
+    ['glossy', 'styleGlossy', 'styleGlossyHint'],
+    ['tile', 'styleTile', 'styleTileHint'],
+    ['flat', 'styleFlat', 'styleFlatHint'],
+  ];
+  /** The icons of each card of a style, filled when the preview comes */
+  const styleStrips = new Map();
+  const lookBar = h('div', { className: 'look-bar' });
+  const lookPreviewBox = h('div', { className: 'look-preview' });
+
+  const lookIcon = (/** @type {string | null} */ src, /** @type {string} */ name) =>
+    src ? h('img', { alt: name, className: 'look-icon', src, title: name }) : h('span', { className: 'look-icon none', title: name });
+
+  /** The parts of the page that follow the draft and the preview, without drawing the controls again (a slider keeps its drag) */
+  const refreshLook = () => {
+    const changed = Object.keys(draft).length > 0;
+    lookBar.classList.toggle('changed', changed);
+    lookBar.replaceChildren(
+      h('span', { className: 'look-status', text: t(changed ? 'draftChanged' : 'draftNone') }),
+      button(t('defaultValue'), () => {
+        for (const [key, value] of Object.entries(state.iconLook.defaults)) setDraft(key, value);
+        render();
+      }),
+      button(t('discard'), () => {
+        draft = {};
+        saveState();
+        askPreview(true);
+        render();
+      }, { disabled: !changed }),
+      button(t('apply'), () => send({ settings: draft, type: 'iconLook' }), { className: 'primary', disabled: !changed }),
+    );
+
+    const rows = lookPreview ? lookPreview.rows : [];
+    lookPreviewBox.replaceChildren(
+      h('h2', { text: t('preview') }),
+      h('table', { className: 'look-table' }, [
+        h('thead', {}, [h('tr', {}, [h('th', { text: '' }), h('th', { text: t('now') }), h('th', { text: t('afterApply') })])]),
+        h('tbody', {}, rows.map((row) =>
+          h('tr', { className: row.current === row.draft ? '' : 'changed' }, [
+            h('td', { className: 'name', text: row.name }),
+            h('td', {}, [lookIcon(row.current, row.name)]),
+            h('td', {}, [lookIcon(row.draft, row.name)]),
+          ]),
+        )),
+      ]),
+      h('p', { className: 'hint', text: t('lookPreviewHint') }),
+    );
+
+    for (const [style, strip] of styleStrips) {
+      const icons = (lookPreview && lookPreview.styles[style]) || [];
+      strip.replaceChildren(...icons.map((icon) => lookIcon(icon.src, icon.name)));
+    }
+  };
+
+  const styleSection = () =>
+    h('section', {}, [
+      h('h2', { text: t('iconStyle') }),
+      h('p', { className: 'hint', text: t('iconStyleHint') }),
+      h('div', { 'aria-label': t('iconStyle'), className: 'styles', role: 'radiogroup' }, STYLES.map(([style, name, hint]) => {
+        const strip = h('span', { className: 'strip' });
+        styleStrips.set(style, strip);
+        const selected = lookValue('iconStyle') === style;
+        return h('button', {
+          'aria-checked': String(selected),
+          className: selected ? 'style-card selected' : 'style-card',
+          onClick: () => {
+            setDraft('iconStyle', style);
+            render();
+          },
+          role: 'radio',
+          type: 'button',
+        }, [strip, h('strong', { text: t(name) }), h('span', { className: 'hint', text: t(hint) })]);
+      })),
+    ]);
+
+  /** A setting on or off */
+  const lookCheck = (/** @type {string} */ key, /** @type {string} */ text) =>
+    h('label', { className: 'check' }, [
+      h('input', {
+        checked: Boolean(lookValue(key)),
+        onChange: (/** @type {Event} */ event) => {
+          setDraft(key, /** @type {HTMLInputElement} */ (event.target).checked);
+          render();
+        },
+        type: 'checkbox',
+      }),
+      t(text),
+    ]);
+
+  /** `#abc` -> `#aabbcc`: the field of a color takes the long form only */
+  const longColor = (/** @type {string} */ color) =>
+    /^#[\dA-Fa-f]{3}$/.test(color) ? `#${[...color.slice(1)].map((digit) => digit + digit).join('')}` : color;
+
+  const lookColor = (/** @type {string} */ key, /** @type {string} */ text, disabled = false) =>
+    h('label', { className: 'row' }, [
+      h('span', { text: t(text) }),
+      h('input', {
+        disabled,
+        onChange: (/** @type {Event} */ event) => {
+          setDraft(key, /** @type {HTMLInputElement} */ (event.target).value.toLowerCase());
+          render();
+        },
+        type: 'color',
+        value: longColor(String(lookValue(key))),
+      }),
+    ]);
+
+  /** A share from 0 to 1, shown in percent */
+  const lookShare = (/** @type {string} */ key, /** @type {string} */ text) => {
+    const percent = (/** @type {number} */ value) => `${Math.round(value * 100)}%`;
+    const shown = h('span', { className: 'range-value', text: percent(Number(lookValue(key))) });
+    return h('label', { className: 'row range' }, [
+      h('span', { text: t(text) }),
+      h('input', {
+        max: '1',
+        min: '0',
+        onInput: (/** @type {Event} */ event) => {
+          const value = Number(/** @type {HTMLInputElement} */ (event.target).value);
+          shown.textContent = percent(value);
+          setDraft(key, value);
+          refreshLook();
+        },
+        step: '0.05',
+        type: 'range',
+        value: String(lookValue(key)),
+      }),
+      shown,
+    ]);
+  };
+
+  const roleSection = () =>
+    h('section', {}, [
+      h('h2', { text: t('roleMarks') }),
+      lookCheck('roleMarks', 'roleMarksLabel'),
+      h('p', { className: 'hint', text: t('roleMarksHint') }),
+    ]);
+
+  const folderSection = () =>
+    h('section', {}, [
+      h('h2', { text: t('folderTheme') }),
+      h('select', {
+        'aria-label': t('folderTheme'),
+        onChange: (/** @type {Event} */ event) => {
+          setDraft('folderTheme', /** @type {HTMLSelectElement} */ (event.target).value);
+          render();
+        },
+      }, [
+        ['specific', 'folderThemeSpecific'],
+        ['classic', 'folderThemeClassic'],
+        ['none', 'folderThemeNone'],
+      ].map(([value, text]) => h('option', { selected: lookValue('folderTheme') === value, text: t(text), value }))),
+      lookColor('folderColor', 'folderColor', state.iconLook.accentFolders),
+      state.iconLook.accentFolders
+        ? h('p', { className: 'hint' }, [t('folderColorAccent'), ' ', button(t('open'), () => go('accent'), { className: 'link' })])
+        : undefined,
+    ]);
+
+  const effectsSection = () =>
+    h('section', {}, [
+      h('h2', { text: t('effects') }),
+      h('p', { className: 'hint', text: t('effectsHint') }),
+      lookShare('opacity', 'opacity'),
+      lookShare('saturation', 'saturation'),
+      lookCheck('monochrome', 'monochrome'),
+      lookValue('monochrome') ? lookColor('monochromeColor', 'monochromeColor') : undefined,
+    ]);
+
+  /** The page of the file icons: the settings on the left, the icons now and with the draft on the right */
+  const filesPage = () => {
+    styleStrips.clear();
+    const controls = h('div', { className: 'look-controls' }, [styleSection(), roleSection(), folderSection(), effectsSection()]);
+    refreshLook();
+    // at once when the page opens; after a change, once the changes stop
+    askPreview(previewId === 0);
+    return [warning(state.active, 'inactive'), h('div', { className: 'look' }, [controls, h('aside', { className: 'look-side' }, [lookPreviewBox])]), lookBar];
+  };
 
   /**
    * The pages, in the order of the navigation: their group, the words a search finds them by (their title, keywords
@@ -855,6 +1082,13 @@
       words: [t('keywordsColors'), t('colorLayers'), t('colorByKey'), t('colorPreview')],
     },
     {
+      content: filesPage,
+      group: t('groupIcons'),
+      id: 'files',
+      label: t('pageFiles'),
+      words: [t('keywordsFiles'), t('iconStyle'), t('roleMarks'), t('folderTheme'), t('effects')],
+    },
+    {
       content: () => [warning(state.active, 'inactive'), layersSection(), byNameSection(), previewSection()],
       group: t('groupIcons'),
       id: 'icons',
@@ -869,7 +1103,7 @@
       words: [t('keywordsProduct'), t('productLayers'), t('productByName')],
     },
   ];
-  const PAGE_IDS = ['overview', 'general', 'accent', 'colors', 'icons', 'product'];
+  const PAGE_IDS = ['overview', 'general', 'accent', 'colors', 'files', 'icons', 'product'];
   if (!PAGE_IDS.includes(page)) page = 'overview';
 
   // The same text in any case and composition: a Korean word typed on a Mac (NFD) finds the one of the strings (NFC)
@@ -995,8 +1229,17 @@
       if (state) render();
       return;
     }
+    if (message?.type === 'iconPreview') {
+      // an answer to an earlier draft is not shown
+      if (message.id === previewId) {
+        lookPreview = message.preview;
+        refreshLook();
+      }
+      return;
+    }
     if (message?.type !== 'state') return;
     state = message.state;
+    pruneDraft();
     clearTimeout(pendingTimer);
     document.body.classList.remove('pending');
     loadFonts(state.fonts);
