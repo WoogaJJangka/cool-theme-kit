@@ -294,8 +294,8 @@ They have an icon:
 - **Folders** ([`src/icons/folders/common.ts`](./src/icons/folders/common.ts)): `datasets`, `raw`, `processed`,
   `results`, `plots`, `experiments`, `checkpoints`, `workers`, `sockets`, `crawlers`, `llm`, `homework`,
   `lectures`, `slides`, `wiki`, `guides`, `sandbox`, `legacy`, `third_party`, `ctf`, `leetcode`, `sprites`,
-  `levels`, `.claude`, `cpp`, `csharp`, `.mypy_cache`, `.ruff_cache`… Eight folder icons are new, each made of the
-  folder and of a file icon the plugin already draws: C, C++, C#, Swift, Claude, lab, study and slides.
+  `levels`, `.claude`, `cpp`, `csharp`, `.mypy_cache`, `.ruff_cache`… Six folder icons are new, each made of the
+  folder and of a file icon the plugin already draws: C#, Swift, Claude, lab, study and slides.
 - **Files** ([`src/icons/files/common.ts`](./src/icons/files/common.ts)): `.env.local`, `.env.example` and the other
   kinds of `.env` file, `requirements-dev.txt`, `environment.yml`, `docker-compose.override.yml`, `Dockerfile.dev`,
   `id_rsa`, `known_hosts`, `secrets.json`, `.mcp.json`, `notes.md`, `NOTICE`…
