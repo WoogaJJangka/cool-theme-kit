@@ -1,6 +1,6 @@
 /**
  * The folder icons this fork adds to those of the JetBrains icon plugin (iconGenerator), for common folder names the
- * plugin has no icon for: `.claude`, `cpp`, `experiments`, `homework`… Each is drawn like the folders of the plugin,
+ * plugin has no icon for: `.claude`, `csharp`, `experiments`, `homework`… Each is drawn like the folders of the plugin,
  * with what the plugin already draws: its folder shape in a color, and the shape of one of its file icons (or of a
  * JetBrains New UI glyph) as the badge. Nothing is drawn by hand.
  *
@@ -25,9 +25,7 @@ type FolderBadge = {
 
 /** Hand kept: change it and run `bun run sync:folders`, then `bun run sync:metrics` */
 const FOLDER_BADGES: FolderBadge[] = [
-  // languages, next to the `java`, `kotlin`, `python`, `go` and `rust` folders of the plugin
-  { color: '#5C6BC0', glyph: 'c', name: 'c' },
-  { color: '#7E57C2', glyph: 'cpp', name: 'cpp' },
+  // languages, next to the `java`, `kotlin`, `python`, `go`, `rust`, `c` and `cpp` folders of the plugin
   { color: '#43A047', from: 'glass', glyph: 'csharp', name: 'csharp' },
   { color: '#F4511E', from: 'glass', glyph: 'swift', name: 'swift' },
   // the folder of Claude Code in a project

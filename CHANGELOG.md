@@ -19,6 +19,8 @@ All notable changes to this project will be documented in this file. Dates are d
   showing icons drawn in it), the role marks, the folder icons and their color, and the opacity, saturation and
   monochrome effects. Changes are a draft with a preview of the icons now and after applying them, applied together
   with **Apply**.
+- chore: the icons of the JetBrains icon plugin are updated (`iconGenerator` c5bfd2b6). The `c` and `cpp` folders show
+  the icons the plugin draws for them now, red and blue, instead of the indigo and purple ones of this extension.
 - chore: the extension is listed as **Cool Theme Kit** again, without "(JetBrains Look)", the name it had while the
   Marketplace held the name of the removed extension.
 - fix: on Windows a change of a setting sometimes ended with "Failed to create icon file: EPERM: operation not
