@@ -53,7 +53,8 @@ const ADDITIONAL_FILES: Array<{ path: string; scheme: string; was?: string }> = 
   { path: 'plugins/yaml/backend/resources/colorSchemes/YAMLDarcula.xml', scheme: 'Darcula' },
   { path: 'plugins/sh/core/resources/colors/ShDefault.xml', scheme: 'Default' },
   { path: 'plugins/sh/core/resources/colors/ShDarcula.xml', scheme: 'Darcula' },
-  { path: 'xml/xml-ui-common/resources/colorSchemes/XmlDarcula.xml', scheme: 'Darcula' },
+  // The module xml-ui-common was renamed to xml-common upstream on 2026-12-15 (72d1b87f)
+  { path: 'xml/xml-common/resources/colorSchemes/XmlDarcula.xml', scheme: 'Darcula', was: 'xml/xml-ui-common/resources/colorSchemes/XmlDarcula.xml' },
   { path: 'plugins/groovy/groovy-psi/resources/colorSchemes/GroovyDefault.xml', scheme: 'Default' },
   { path: 'plugins/groovy/groovy-psi/resources/colorSchemes/GroovyDarcula.xml', scheme: 'Darcula' },
   { path: 'plugins/restructuredtext/resources/colorSchemes/RestDefault.xml', scheme: 'Default' },
